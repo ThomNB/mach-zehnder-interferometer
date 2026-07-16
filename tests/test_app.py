@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import inspect
 from pathlib import Path
 
 import numpy as np
@@ -37,6 +38,14 @@ def test_page_title_matches_phase_requirement() -> None:
     assert PAGE_TITLE == (
         "Quantum Counterfactuality Lab — Phase 1: Mach–Zehnder Interferometer"
     )
+
+
+def test_app_uses_current_streamlit_dataframe_width_api() -> None:
+    """The page avoids Streamlit's removed use_container_width argument."""
+    source = inspect.getsource(importlib.import_module("app"))
+
+    assert "use_container_width" not in source
+    assert source.count('width="stretch"') == 2
 
 
 def test_readme_documents_required_physics_and_commands() -> None:

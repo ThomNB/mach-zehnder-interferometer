@@ -150,7 +150,7 @@ def main() -> None:
     for index, (label, state) in enumerate(state_sections):
         with columns[index % 2]:
             st.subheader(label)
-            st.dataframe(state_rows(state), hide_index=True, use_container_width=True)
+            st.dataframe(state_rows(state), hide_index=True, width="stretch")
 
     st.header("Detection results")
     theory_rows = [
@@ -164,7 +164,7 @@ def main() -> None:
         }
         for detector in ("D0", "D1")
     ]
-    st.dataframe(theory_rows, hide_index=True, use_container_width=True)
+    st.dataframe(theory_rows, hide_index=True, width="stretch")
 
     comparison = probability_comparison_figure(trials)
     st.pyplot(comparison, clear_figure=True)
@@ -176,4 +176,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
