@@ -10,14 +10,22 @@ from quantum_counterfactuality.experiments.mach_zehnder import (
     simulate_mach_zehnder,
     theoretical_probabilities,
 )
+from quantum_counterfactuality.simulation.monte_carlo import (
+    MonteCarloResult,
+    run_single_trial,
+    run_trials,
+)
 
 __all__ = [
     "DEFAULT_ATOL",
     "MachZehnderResult",
+    "MonteCarloResult",
     "PhaseScanResult",
     "beam_splitter",
     "lower_path_state",
     "phase_shifter",
+    "run_single_trial",
+    "run_trials",
     "scan_phases",
     "simulate_mach_zehnder",
     "theoretical_probabilities",
