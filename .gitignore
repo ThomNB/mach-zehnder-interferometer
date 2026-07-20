@@ -3,6 +3,7 @@
 .matplotlib-cache/
 .pip-cache/
 .streamlit/secrets.toml
+.superpowers/
 .venv/
 __pycache__/
 *.egg-info/
