@@ -1,6 +1,6 @@
 # Quantum Counterfactuality Lab
 
-Quantum Counterfactuality Lab（量子反事实实验室）是一个以量子物理建模和数值实验为核心的项目，目标是研究无相互作用测量及其量子芝诺增强方案。目前仓库只完成 **Phase 1：理想单光子 Mach–Zehnder Interferometer**。
+Quantum Counterfactuality Lab（量子反事实实验室）是一个以量子物理建模和数值实验为核心的项目，目标是研究无相互作用测量及其量子芝诺增强方案。目前仓库已完成 **Phase 1：理想单光子 Mach–Zehnder Interferometer 数值引擎**和 **Phase 1.5：Pygame 交互可视化层**。
 
 AI 只用于辅助编码、测试、调试、文档和可视化；AI 不是本项目的研究对象，项目也不包含机器学习功能。
 
@@ -26,6 +26,35 @@ AI 只用于辅助编码、测试、调试、文档和可视化；AI 不是本�
 - 相位扫描、Monte Carlo 收敛 CSV 和两张结果图；
 - 最小 Streamlit 教学/科研页面；
 - 物理不变量、非法输入和统计一致性的自动测试。
+
+## Phase 1.5：交互式 Pygame 实验台
+
+Phase 1.5 在现有数值引擎之上增加一个 1280 × 800 的交互实验层。窗口显示 photon source、BS1、upper/lower paths、mirrors、lower-path phase shifter、BS2 和 `D0`/`D1` detectors，并提供：
+
+- `R1`、`R2` 和 `phi` 滑块；
+- 满足 `1 <= N <= 1_000_000` 的 photon count 输入；
+- `Animate 1` 单光子动画；
+- `Run N` Monte Carlo 批量实验；
+- 当前阶段标签、只读 state vector、路径 amplitudes 与 detector probabilities；
+- theoretical probability、observed counts 和 observed frequencies。
+
+Single-photon 动画在 BS1 之后同时显示两条未测量路径上的 amplitude packets；它不会随机画出一条“实际路径”。packet opacity 仅用于定性表达已有阶段态的 amplitude magnitude：它不是路径概率，也不是额外的路径测量。`R1=0`、`R1=1` 或某条路径振幅接近零时，对应 packet 会隐藏或显著减弱，避免暗示光子总是等强度分成两路。
+
+单光子 detector outcome 在动画启动时由现有 `run_single_trial` 采样一次，随后动画完全确定性地推进。该 click 只保存在独立的 last-click 显示中，不会计入 batch statistics；批量统计只由 `Run N` 调用现有 `run_trials` 生成。IDLE inspector 始终显示当前参数对应的 `output_state`，参数变化后立即刷新。
+
+启动图形界面：
+
+```bash
+quantum-mzi-pygame
+```
+
+也可以直接运行模块：
+
+```bash
+python -m quantum_counterfactuality.visualization.pygame_app
+```
+
+Pygame 层不定义 beam-splitter/phase matrices，不演化 quantum state，不重算 detector probabilities，也不在 renderer 中采样。detector probabilities 直接读取 `MachZehnderResult.detector_probabilities`；物理计算仍只存在于 `core/`、`experiments/` 和 `simulation/`。
 
 ## 物理约定
 
@@ -92,7 +121,7 @@ src/quantum_counterfactuality/
 ├── core/            # 状态、算符和统一验证
 ├── experiments/     # 纯确定性 Mach–Zehnder 物理
 ├── simulation/      # RNG 注入和 Monte Carlo 统计
-└── visualization/   # 只绘制预先计算的结果
+└── visualization/   # Matplotlib/Pygame，只消费预先计算的结果
 ```
 
 核心接口是纯函数；状态演化、扫描和 Monte Carlo 返回 frozen dataclass。结果中的 NumPy arrays 和 mappings 也采用只读防御性副本，不存在可变的 interferometer 对象或通用量子线路框架。
@@ -125,6 +154,18 @@ python3 -m pytest -q
 
 测试覆盖路径基正交性、分束器/相位器幺正性、概率守恒、bright/dark ports、解析条纹、不可变结果、RNG 可复现性、统计一致性和非法输入。
 
+Pygame 自动测试只要求 SDL dummy mode；`tests/conftest.py` 会在 pytest 中设置 headless driver。也可显式运行有限帧 smoke test：
+
+```bash
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -c "from quantum_counterfactuality.visualization.pygame_app import run_pygame_app; raise SystemExit(run_pygame_app(max_frames=5))"
+```
+
+正常窗口模式属于本地人工 smoke test，不是 CI 的硬性自动验收条件：
+
+```bash
+python -m quantum_counterfactuality.visualization.pygame_app
+```
+
 ## 生成 Phase 1 结果
 
 ```bash
@@ -149,6 +190,6 @@ streamlit run app.py
 
 ## 当前限制
 
-这是一个理想的二维路径态数值模型，不是完整真实实验硬件模拟。目前假定：单光子输入、无损光学元件、完美相干、理想探测器和精确相位控制。它不包含 absorber、bomb object、interaction-free success、Quantum Zeno、探测器效率/暗计数、光学损耗、部分吸收、退相干、density matrix 或多光子源。
+这是一个理想的二维路径态数值模型及其教学/实验可视化，不是完整真实实验硬件模拟。目前假定：单光子输入、无损光学元件、完美相干、理想探测器和精确相位控制。它不包含 absorber、bomb object、interaction-free success、Quantum Zeno、探测器效率/暗计数、光学损耗、部分吸收、退相干、density matrix 或多光子源。Phase 2 仍未实现。
 
 这些限制是明确的阶段边界，不是尚未连接的占位实现。
