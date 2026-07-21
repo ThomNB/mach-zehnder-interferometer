@@ -107,6 +107,11 @@ class PhotonAnimation:
     detected_at: Literal["D0", "D1"] | None
 
 @dataclass(frozen=True)
+class PathPacketPresentation:
+    upper_alpha: int
+    lower_alpha: int
+
+@dataclass(frozen=True)
 class PygameUIState:
     active_slider: Literal["R1", "R2", "phase"] | None
     photon_count_buffer: str
@@ -118,6 +123,8 @@ class PygameAppState:
     experiment: MachZehnderResult
     batch_result: MonteCarloResult | None
     animation: PhotonAnimation
+    path_packets: PathPacketPresentation
+    last_click: Literal["D0", "D1"] | None
     ui: PygameUIState
     status_message: str
 ```
@@ -160,17 +167,42 @@ def run_batch_experiment(
 
 def reset_statistics(state: PygameAppState) -> PygameAppState: ...
 def current_state_vector(state: PygameAppState) -> NDArray[np.complex128]: ...
+def current_state_label(state: PygameAppState) -> str: ...
 ```
 
 `create_initial_state` and physical parameter changes call
 `simulate_mach_zehnder`. `start_single_photon` calls `run_single_trial`.
 `run_batch_experiment` calls `run_trials`. No other physical computation occurs.
 
+`start_single_photon` calls `run_single_trial` exactly once, stores that outcome
+in `PhotonAnimation.detected_at`, and performs no further sampling for that
+animation. `advance_animation` accepts no RNG and is completely deterministic.
+The detector outcome is copied to the presentation-only `last_click` field only
+when the animation reaches `DETECTOR_CLICK`; it remains available after the
+animation returns to `IDLE`.
+
+The controller also derives `PathPacketPresentation` from the already computed,
+read-only stage state. It maps each path amplitude magnitude to a qualitative
+alpha value. A magnitude below a named presentation epsilon produces alpha 0;
+otherwise alpha increases monotonically from a visible minimum to 255. This is
+not a probability calculation, path measurement, or additional quantum result.
+At `R1=0` or `R1=1`, the zero-amplitude path packet is therefore hidden.
+Both path alphas are zero outside the two dual-path stages; the source and
+post-BS2 output packet use separate presentation markers.
+
+`current_state_vector` returns a defensive copy with
+`array.flags.writeable=False`, even though the underlying engine results are
+already read-only. Callers cannot mutate either the view returned by the
+controller or the engine result. `current_state_label` supplies an explicit
+label for every animation stage.
+
 Changing `R1`, `R2`, or phase cancels an animation, refreshes the deterministic
-result, and clears old batch statistics. Changing only photon count cancels an
-animation and clears batch statistics but retains the still-valid deterministic
-result. Invalid controller inputs propagate the existing engine's clear
-exceptions; the UI prevents invalid values from being submitted normally.
+result, and clears old batch statistics and `last_click`. Changing only photon
+count cancels an animation and clears batch statistics but retains the
+still-valid deterministic result. Starting a new single-photon animation clears
+the previous `last_click` until the new outcome reaches `DETECTOR_CLICK`.
+Invalid controller inputs propagate the existing engine's clear exceptions;
+the UI prevents invalid values from being submitted normally.
 
 ### 4.3 `pygame_renderer.py`
 
@@ -187,8 +219,11 @@ The renderer accepts a Pygame surface and a `PygameAppState`. It draws:
 
 It may interpolate screen coordinates and format existing complex numbers. It
 does not import quantum operators, derive amplitudes, square magnitudes, compute
-probabilities, or sample detectors. Packet brightness is decorative and fixed;
-the numerical amplitude is shown as text from the existing state vector.
+probabilities, or sample detectors. It receives `upper_alpha` and `lower_alpha`
+from the controller and does not inspect amplitudes to determine visibility.
+The inspector includes the note “Packet alpha qualitatively represents amplitude
+magnitude; it is not a path measurement or probability.” Numerical amplitudes
+are shown as text from the existing state vector.
 
 ### 4.4 `pygame_app.py`
 
@@ -218,6 +253,12 @@ One animation takes these stages:
 No upper/lower path is sampled or recorded. The two packets depict unmeasured
 path amplitudes, not two photons. The final click is the only sampled outcome.
 
+At `IDLE`, the inspector immediately shows the current parameter set's
+`output_state` with the label `Output state (idle)`. Parameter changes refresh
+this output before the next frame. The other labels are `Input state`,
+`After BS1`, `After phase shifter`, `Output state`, and `Detector click / output
+state` for their corresponding stages.
+
 Animation timing is based on `delta_seconds`; the controller carries excess time
 across stage boundaries. Controls are disabled during an animation. Escape
 cancels the animation and returns to a state consistent with current parameters.
@@ -228,12 +269,18 @@ cancels the animation and returns to a state consistent with current parameters.
 - The phase slider covers `[0, 2*pi]` radians in increments of `0.01`.
 - Photon count is a focused numeric field. Digits edit the buffer; Enter or
   focus loss submits it.
-- Empty, zero, negative, or non-integer photon counts leave the last valid value
-  unchanged and display a status message.
+- Photon count is limited by `MIN_PHOTON_COUNT = 1` and
+  `MAX_PHOTON_COUNT = 1_000_000`.
+  Empty, zero, negative, non-integer, or over-limit values leave the last valid
+  value unchanged, do not call `run_trials`, and display a status message.
 - `Animate photon` starts the single-photon state machine.
 - `Run N photons` calls `run_trials` once and displays theory, counts, observed
   frequencies, and absolute errors. It does not animate every trial.
 - `Reset statistics` clears only the batch result.
+
+A single-photon animation never changes or accumulates into `batch_result`.
+Only `Run N photons` creates batch counts and frequencies. `last_click` is a
+separate presentation-only detector highlight, not a statistical observation.
 
 The right inspector always shows the stage-appropriate state vector, both
 complex amplitudes, and final D0/D1 probabilities read from
@@ -260,7 +307,9 @@ Window close exits cleanly.
 
 ## 8. Test strategy
 
-Tests set `SDL_VIDEODRIVER=dummy` before importing Pygame.
+Automated tests set `SDL_VIDEODRIVER=dummy` before importing Pygame. A normal
+desktop window is a documented local manual smoke test, not a CI acceptance
+condition.
 
 - Import/entry tests verify all new modules import and the app runs a finite
   number of headless frames.
@@ -268,29 +317,44 @@ Tests set `SDL_VIDEODRIVER=dummy` before importing Pygame.
   with direct calls to the existing engine using identical parameters and
   independently seeded generators.
 - State-machine tests verify stage order, stage-to-state-vector mapping,
-  parameter-change cancellation, statistic clearing, and delta-time carryover.
+  explicit state labels, parameter-change cancellation, statistic clearing,
+  and delta-time carryover. They verify `run_single_trial` is called once,
+  `advance_animation` has no RNG input, and different delta-time partitions
+  preserve the same fixed detector outcome.
+- Packet-presentation tests cover `R1=0`, `R1=1`, and near-zero amplitudes. They
+  verify the zero-amplitude packet is hidden and nonzero alpha is derived by the
+  controller rather than the renderer.
+- Immutability tests attempt to write to the array returned by
+  `current_state_vector` and verify both the returned copy and original result
+  remain unchanged.
 - Renderer tests draw every stage onto a dummy 1280 × 800 surface without
   mutating the supplied immutable state.
-- Physics-boundary tests parse the new modules with `ast`: they reject imports
-  of beam splitters, phase shifters, or core operators; matrix multiplication;
-  squared-magnitude or trigonometric probability expressions; and calls to
-  `abs`, `sin`, `cos`, `sqrt`, or `exp`.
+- Physics-boundary tests parse the new modules with `ast`. They reject direct
+  calls or imports of core quantum operators, definitions of beam-splitter or
+  phase matrices, quantum-state evolution in visualization, detector-probability
+  recomputation from state amplitudes, and random sampling in the renderer.
+  Ordinary presentation math such as coordinate trigonometry or controller-side
+  amplitude-magnitude alpha mapping is allowed. Detector probabilities must be
+  read directly from `MachZehnderResult.detector_probabilities`.
 - The full Phase 1 suite remains green.
 
 ## 9. Acceptance criteria
 
 Phase 1.5 is accepted when:
 
-1. Pygame imports and starts in dummy and normal video modes.
+1. Pygame imports and starts in automated SDL dummy mode; normal video mode is
+   documented and checked manually on a local desktop.
 2. The 1280 × 800 selected laboratory layout contains all specified optical
    components and controls.
 3. Single-photon animation uses dual unmeasured amplitude packets and a final
-   engine-sampled detector click.
+   engine-sampled detector click. Zero or near-zero path amplitude hides or
+   attenuates the corresponding packet without implying a measurement.
 4. State-vector and detector panels consume `MachZehnderResult`.
 5. Batch mode consumes `MonteCarloResult`.
 6. Controller outputs match direct Phase 1 engine calls for fixed parameters and
    seeds.
-7. AST tests find no duplicate quantum calculations in Pygame modules.
+7. AST tests find no duplicate state evolution or detector-probability
+   calculation in Pygame modules, while permitting ordinary drawing math.
 8. README documents Phase 1.5, installation, controls, launch commands, and the
    strict visualization/physics boundary.
 9. The complete test suite and `git diff --check` pass.
