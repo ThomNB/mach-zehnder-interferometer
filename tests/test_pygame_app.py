@@ -7,7 +7,9 @@ import importlib
 
 import numpy as np
 import pygame
+import pytest
 
+from quantum_counterfactuality.visualization import pygame_app
 from quantum_counterfactuality.visualization.pygame_app import (
     handle_count_key,
     run_pygame_app,
@@ -15,14 +17,18 @@ from quantum_counterfactuality.visualization.pygame_app import (
 )
 from quantum_counterfactuality.visualization.pygame_controller import (
     create_initial_state,
+    run_batch_experiment,
     start_single_photon,
 )
 from quantum_counterfactuality.visualization.pygame_models import (
     PygameUIState,
 )
 from quantum_counterfactuality.visualization.pygame_renderer import (
+    ANIMATE_BUTTON_RECT,
     PHASE_SLIDER_RECT,
     R1_SLIDER_RECT,
+    RESET_BUTTON_RECT,
+    RUN_BUTTON_RECT,
 )
 
 
@@ -120,3 +126,61 @@ def test_count_key_handler_ignores_non_ascii_digits() -> None:
     unchanged = handle_count_key(focused, pygame.K_a, "a")
 
     assert unchanged is focused
+
+
+@pytest.mark.parametrize(
+    ("button_center", "engine_name"),
+    [
+        (ANIMATE_BUTTON_RECT.center, "start_single_photon"),
+        (RUN_BUTTON_RECT.center, "run_batch_experiment"),
+    ],
+)
+def test_invalid_focused_count_blocks_engine_button_action(
+    button_center: tuple[int, int],
+    engine_name: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    state = create_initial_state()
+    focused = replace(
+        state,
+        ui=PygameUIState(
+            photon_count_buffer="1000001",
+            photon_count_focused=True,
+        ),
+    )
+    calls = 0
+
+    def forbidden_engine(*_: object, **__: object):
+        nonlocal calls
+        calls += 1
+        raise AssertionError("invalid count must block the requested engine action")
+
+    monkeypatch.setattr(pygame_app, engine_name, forbidden_engine)
+
+    updated = pygame_app._handle_pointer_down(
+        focused,
+        button_center,
+        np.random.default_rng(9),
+    )
+
+    assert calls == 0
+    assert updated.parameters.photon_count == 1_000
+    assert "1..1,000,000" in updated.status
+
+
+def test_reset_button_is_disabled_during_animation() -> None:
+    state = run_batch_experiment(
+        create_initial_state(),
+        rng=np.random.default_rng(5),
+    )
+    batch_result = state.batch_result
+    state = start_single_photon(state, rng=np.random.default_rng(6))
+
+    updated = pygame_app._handle_pointer_down(
+        state,
+        RESET_BUTTON_RECT.center,
+        np.random.default_rng(7),
+    )
+
+    assert updated.batch_result is batch_result
+    assert "disabled" in updated.status.lower()

@@ -13,6 +13,7 @@ from quantum_counterfactuality.visualization.pygame_controller import (
     STAGE_DURATIONS,
     create_initial_state,
     path_packet_presentation,
+    run_batch_experiment,
 )
 from quantum_counterfactuality.visualization.pygame_models import (
     AnimationStage,
@@ -133,3 +134,50 @@ def test_renderer_accepts_hidden_zero_amplitude_path(
 
     assert (packets.upper_alpha, packets.lower_alpha) == expected_alphas
     render_frame(surface, staged, create_fonts())
+
+
+def test_renderer_marks_reset_disabled_during_animation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pygame.init()
+    surface = pygame.Surface(WINDOW_SIZE)
+    state = _state_for_stage(AnimationStage.SOURCE_TO_BS1)
+    reset_enabled: list[bool] = []
+    original = pygame_renderer._draw_button
+
+    def capture_button(*args: object, **kwargs: object) -> None:
+        if len(args) >= 4 and args[3] == "Reset":
+            reset_enabled.append(bool(kwargs["enabled"]))
+        original(*args, **kwargs)
+
+    monkeypatch.setattr(pygame_renderer, "_draw_button", capture_button)
+
+    render_frame(surface, state, create_fonts())
+
+    assert reset_enabled == [False]
+
+
+def test_batch_table_draws_absolute_error_column(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pygame.init()
+    surface = pygame.Surface(WINDOW_SIZE)
+    state = create_initial_state(
+        VisualizationParameters(0.5, 0.5, np.pi / 3, 137)
+    )
+    state = run_batch_experiment(state, rng=np.random.default_rng(18))
+    drawn_text: list[str] = []
+    original = pygame_renderer._text
+
+    def capture_text(*args: object, **kwargs: object) -> None:
+        drawn_text.append(str(args[2]))
+        original(*args, **kwargs)
+
+    monkeypatch.setattr(pygame_renderer, "_text", capture_text)
+
+    render_frame(surface, state, create_fonts())
+
+    assert "Absolute error" in drawn_text
+    assert state.batch_result is not None
+    for detector in ("D0", "D1"):
+        assert f"{state.batch_result.absolute_errors[detector]:.4f}" in drawn_text

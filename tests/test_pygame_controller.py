@@ -169,6 +169,32 @@ def test_commit_photon_count_accepts_inclusive_limits(valid_count: int) -> None:
     assert updated.ui.photon_count_buffer == str(valid_count)
 
 
+def test_committing_unchanged_count_preserves_results_and_last_click() -> None:
+    state = run_batch_experiment(
+        create_initial_state(),
+        rng=np.random.default_rng(10),
+    )
+    state = replace(
+        state,
+        last_click="D1",
+        ui=replace(
+            state.ui,
+            photon_count_buffer="01000",
+            photon_count_focused=True,
+        ),
+    )
+    batch_result = state.batch_result
+    experiment = state.experiment
+
+    committed = commit_photon_count(state, "01000")
+
+    assert committed.batch_result is batch_result
+    assert committed.last_click == "D1"
+    assert committed.experiment is experiment
+    assert committed.ui.photon_count_buffer == "1000"
+    assert not committed.ui.photon_count_focused
+
+
 @pytest.mark.parametrize("invalid_buffer", ["", "0", "1000001", "12.5", "abc"])
 def test_invalid_photon_count_preserves_previous_value_without_engine_call(
     invalid_buffer: str,

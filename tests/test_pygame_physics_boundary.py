@@ -13,6 +13,27 @@ FORBIDDEN_IMPORTS = {
     "quantum_counterfactuality.core.operators",
     "quantum_counterfactuality.core.states",
 }
+EXPERIMENT_MODULE = "quantum_counterfactuality.experiments.mach_zehnder"
+SIMULATION_MODULE = "quantum_counterfactuality.simulation.monte_carlo"
+ENGINE_MODULE_ROOTS = (
+    "quantum_counterfactuality.core",
+    "quantum_counterfactuality.experiments",
+    "quantum_counterfactuality.simulation",
+)
+ALLOWED_ENGINE_IMPORTS = {
+    "pygame_app.py": set(),
+    "pygame_controller.py": {
+        (EXPERIMENT_MODULE, "simulate_mach_zehnder"),
+        (SIMULATION_MODULE, "run_single_trial"),
+        (SIMULATION_MODULE, "run_trials"),
+    },
+    "pygame_models.py": {
+        (EXPERIMENT_MODULE, "MachZehnderResult"),
+        (SIMULATION_MODULE, "DetectorLabel"),
+        (SIMULATION_MODULE, "MonteCarloResult"),
+    },
+    "pygame_renderer.py": set(),
+}
 FORBIDDEN_PHYSICS_NAMES = {
     "beam_splitter",
     "phase_shifter",
@@ -28,6 +49,12 @@ RENDERER_FORBIDDEN_CALLS = {
     "run_trials",
     "simulate_mach_zehnder",
     "theoretical_probabilities",
+}
+STATE_VECTOR_FIELDS = {
+    "input_state",
+    "after_first_beam_splitter",
+    "after_phase_shifter",
+    "output_state",
 }
 
 
@@ -62,11 +89,131 @@ def _called_names(tree: ast.Module) -> set[str]:
     return names
 
 
+def _is_engine_module(module: str) -> bool:
+    return any(
+        module == root or module.startswith(f"{root}.")
+        for root in ENGINE_MODULE_ROOTS
+    )
+
+
+def _engine_imports(tree: ast.Module) -> set[tuple[str, str]]:
+    imported: set[tuple[str, str]] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module is not None:
+            if _is_engine_module(node.module):
+                imported.update((node.module, alias.name) for alias in node.names)
+        elif isinstance(node, ast.Import):
+            imported.update(
+                (alias.name, "*")
+                for alias in node.names
+                if _is_engine_module(alias.name)
+            )
+    return imported
+
+
+def _assigned_names(target: ast.expr) -> set[str]:
+    if isinstance(target, ast.Name):
+        return {target.id}
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return {
+            name
+            for element in target.elts
+            for name in _assigned_names(element)
+        }
+    return set()
+
+
+def _contains_state_reference(node: ast.AST, derived_names: set[str]) -> bool:
+    for descendant in ast.walk(node):
+        if isinstance(descendant, ast.Name) and descendant.id in derived_names:
+            return True
+        if isinstance(descendant, ast.Attribute) and descendant.attr in STATE_VECTOR_FIELDS:
+            return True
+        if (
+            isinstance(descendant, ast.Call)
+            and isinstance(descendant.func, ast.Name)
+            and descendant.func.id == "current_state_vector"
+        ):
+            return True
+    return False
+
+
+def _state_derived_names(tree: ast.Module) -> set[str]:
+    derived: set[str] = set()
+    changed = True
+    while changed:
+        changed = False
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.Assign, ast.AnnAssign)):
+                continue
+            value = node.value
+            if value is None or not _contains_state_reference(value, derived):
+                continue
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            discovered = {
+                name
+                for target in targets
+                for name in _assigned_names(target)
+            }
+            if not discovered <= derived:
+                derived.update(discovered)
+                changed = True
+    return derived
+
+
+def _recomputes_probability_from_state(tree: ast.Module) -> bool:
+    derived = _state_derived_names(tree)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.BinOp) and isinstance(
+            node.op,
+            (ast.Pow, ast.Mult, ast.Div),
+        ):
+            if _contains_state_reference(node, derived):
+                return True
+        if isinstance(node, ast.Call):
+            function_name = (
+                node.func.id
+                if isinstance(node.func, ast.Name)
+                else node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else ""
+            )
+            if function_name in {"vdot", "norm"} and _contains_state_reference(
+                node,
+                derived,
+            ):
+                return True
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            target_names = {
+                name
+                for target in targets
+                for name in _assigned_names(target)
+            }
+            value = node.value
+            probability_target = any(
+                name.lower() in {"d0", "d1"} or "probab" in name.lower()
+                for name in target_names
+            )
+            if (
+                probability_target
+                and value is not None
+                and _contains_state_reference(value, derived)
+            ):
+                return True
+    return False
+
+
 @pytest.mark.parametrize("path", PYGAME_MODULES, ids=lambda path: path.name)
 def test_pygame_modules_do_not_import_quantum_operators(path: Path) -> None:
     imports = _imported_modules(_parse(path))
 
     assert imports.isdisjoint(FORBIDDEN_IMPORTS)
+
+
+@pytest.mark.parametrize("path", PYGAME_MODULES, ids=lambda path: path.name)
+def test_engine_imports_are_explicitly_allowlisted_per_module(path: Path) -> None:
+    assert _engine_imports(_parse(path)) <= ALLOWED_ENGINE_IMPORTS[path.name]
 
 
 @pytest.mark.parametrize("path", PYGAME_MODULES, ids=lambda path: path.name)
@@ -87,6 +234,30 @@ def test_renderer_has_no_engine_evolution_or_rng_calls() -> None:
     tree = _parse(VISUALIZATION_DIR / "pygame_renderer.py")
 
     assert _called_names(tree).isdisjoint(RENDERER_FORBIDDEN_CALLS)
+    assert not _recomputes_probability_from_state(tree)
+
+
+def test_engine_import_alias_cannot_bypass_renderer_allowlist() -> None:
+    mutation = ast.parse(
+        "from quantum_counterfactuality.experiments.mach_zehnder "
+        "import simulate_mach_zehnder as simulate\n"
+        "simulate()\n"
+    )
+
+    assert not _engine_imports(mutation) <= ALLOWED_ENGINE_IMPORTS["pygame_renderer.py"]
+
+
+def test_state_probability_recomputation_mutation_is_detected() -> None:
+    mutation = ast.parse(
+        "vector = current_state_vector(state)\n"
+        "d0 = abs(vector[0]) ** 2\n"
+    )
+    approved = ast.parse(
+        'd0 = state.experiment.detector_probabilities["D0"]\n'
+    )
+
+    assert _recomputes_probability_from_state(mutation)
+    assert not _recomputes_probability_from_state(approved)
 
 
 def test_renderer_reads_detector_probabilities_from_engine_result() -> None:
@@ -102,8 +273,8 @@ def test_controller_uses_only_approved_public_physics_entry_points() -> None:
     imports = _imported_modules(tree)
     calls = _called_names(tree)
 
-    assert "quantum_counterfactuality.experiments.mach_zehnder" in imports
-    assert "quantum_counterfactuality.simulation.monte_carlo" in imports
+    assert EXPERIMENT_MODULE in imports
+    assert SIMULATION_MODULE in imports
     assert {"simulate_mach_zehnder", "run_single_trial", "run_trials"} <= calls
     assert calls.isdisjoint(FORBIDDEN_PHYSICS_NAMES)
 
@@ -121,3 +292,6 @@ def test_readme_documents_phase_1_5_launch_and_boundaries() -> None:
     )
     for text in required:
         assert text in readme
+
+    phase_1_5 = readme.split("## Phase 1.5", 1)[1].split("## 物理约定", 1)[0]
+    assert "absolute errors" in phase_1_5

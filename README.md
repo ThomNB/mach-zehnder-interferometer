@@ -36,7 +36,7 @@ Phase 1.5 在现有数值引擎之上增加一个 1280 × 800 的交互实验层
 - `Animate 1` 单光子动画；
 - `Run N` Monte Carlo 批量实验；
 - 当前阶段标签、只读 state vector、路径 amplitudes 与 detector probabilities；
-- theoretical probability、observed counts 和 observed frequencies。
+- theoretical probability、observed counts、observed frequencies 和 absolute errors。
 
 Single-photon 动画在 BS1 之后同时显示两条未测量路径上的 amplitude packets；它不会随机画出一条“实际路径”。packet opacity 仅用于定性表达已有阶段态的 amplitude magnitude：它不是路径概率，也不是额外的路径测量。`R1=0`、`R1=1` 或某条路径振幅接近零时，对应 packet 会隐藏或显著减弱，避免暗示光子总是等强度分成两路。
 

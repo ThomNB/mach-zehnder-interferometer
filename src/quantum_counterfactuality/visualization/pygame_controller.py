@@ -68,6 +68,14 @@ def update_parameters(
     """Apply validated UI parameters and refresh physical output when needed."""
     if not MIN_PHOTON_COUNT <= parameters.photon_count <= MAX_PHOTON_COUNT:
         return _invalid_count_state(state)
+    if parameters == state.parameters:
+        return replace(
+            state,
+            ui=replace(
+                state.ui,
+                photon_count_buffer=str(parameters.photon_count),
+            ),
+        )
 
     physics_changed = (
         state.parameters.first_reflectivity != parameters.first_reflectivity
@@ -100,17 +108,23 @@ def update_parameters(
 
 def commit_photon_count(state: PygameAppState, buffer: str) -> PygameAppState:
     """Commit an ASCII integer batch size or retain the previous valid value."""
-    if not buffer.isascii() or not buffer.isdecimal():
+    if not photon_count_buffer_is_valid(buffer):
         return _invalid_count_state(state)
     value = int(buffer)
-    if not MIN_PHOTON_COUNT <= value <= MAX_PHOTON_COUNT:
-        return _invalid_count_state(state)
 
     updated = update_parameters(
         state,
         replace(state.parameters, photon_count=value),
     )
     return replace(updated, ui=replace(updated.ui, photon_count_focused=False))
+
+
+def photon_count_buffer_is_valid(buffer: str) -> bool:
+    """Return whether a text buffer is an in-range ASCII photon count."""
+    if not buffer.isascii() or not buffer.isdecimal():
+        return False
+    value = int(buffer)
+    return MIN_PHOTON_COUNT <= value <= MAX_PHOTON_COUNT
 
 
 def _invalid_count_state(state: PygameAppState) -> PygameAppState:
@@ -330,6 +344,7 @@ __all__ = [
     "current_state_label",
     "current_state_vector",
     "path_packet_presentation",
+    "photon_count_buffer_is_valid",
     "reset_statistics",
     "run_batch_experiment",
     "start_single_photon",

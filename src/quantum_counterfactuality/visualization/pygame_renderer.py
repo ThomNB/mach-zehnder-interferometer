@@ -176,7 +176,7 @@ def _draw_header(
         fonts,
         RESET_BUTTON_RECT,
         "Reset",
-        enabled=True,
+        enabled=controls_enabled,
     )
 
 
@@ -451,8 +451,14 @@ def _draw_statistics(
 
     theoretical = state.experiment.detector_probabilities
     result = state.batch_result
-    headings = ("Detector", "Theory", "Observed count", "Observed frequency")
-    columns = (36, 180, 340, 565)
+    headings = (
+        "Detector",
+        "Theory",
+        "Observed count",
+        "Observed frequency",
+        "Absolute error",
+    )
+    columns = (36, 135, 255, 430, 625)
     for heading, x in zip(headings, columns, strict=True):
         _text(surface, fonts.small, heading, (x, 675), _MUTED)
 
@@ -464,22 +470,28 @@ def _draw_statistics(
             if result is None
             else f"{result.observed_frequencies[detector]:.4f}"
         )
+        absolute_error = (
+            "--"
+            if result is None
+            else f"{result.absolute_errors[detector]:.4f}"
+        )
         values = (
             detector,
             f"{theoretical[detector]:.4f}",
             count,
             frequency,
+            absolute_error,
         )
         for value, x in zip(values, columns, strict=True):
             _text(surface, fonts.body, value, (x, y), _TEXT)
 
-    _text(surface, fonts.small, "Status", (820, 675), _MUTED)
-    _text(surface, fonts.body, state.status, (820, 701), _TEXT)
+    _text(surface, fonts.small, "Status", (805, 675), _MUTED)
+    _text(surface, fonts.body, state.status, (805, 701), _TEXT)
     _text(
         surface,
         fonts.small,
         "Single-photon clicks are not added to batch counts.",
-        (820, 735),
+        (805, 735),
         _MUTED,
     )
 

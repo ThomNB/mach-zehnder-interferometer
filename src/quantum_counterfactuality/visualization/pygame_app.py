@@ -14,6 +14,7 @@ from quantum_counterfactuality.visualization.pygame_controller import (
     cancel_animation,
     commit_photon_count,
     create_initial_state,
+    photon_count_buffer_is_valid,
     reset_statistics,
     run_batch_experiment,
     start_single_photon,
@@ -174,12 +175,17 @@ def _handle_pointer_down(
     rng: np.random.Generator,
 ) -> PygameAppState:
     if state.ui.photon_count_focused and not PHOTON_INPUT_RECT.collidepoint(position):
+        count_is_valid = photon_count_buffer_is_valid(
+            state.ui.photon_count_buffer
+        )
         state = commit_photon_count(state, state.ui.photon_count_buffer)
+        if not count_is_valid:
+            return state
 
-    if RESET_BUTTON_RECT.collidepoint(position):
-        return reset_statistics(state)
     if state.animation.stage is not AnimationStage.IDLE:
         return replace(state, status="Controls disabled while photon is in flight")
+    if RESET_BUTTON_RECT.collidepoint(position):
+        return reset_statistics(state)
     if PHOTON_INPUT_RECT.collidepoint(position):
         return replace(
             state,
