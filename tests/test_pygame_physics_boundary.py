@@ -41,6 +41,7 @@ FORBIDDEN_PHYSICS_NAMES = {
 }
 RENDERER_FORBIDDEN_CALLS = {
     "beam_splitter",
+    "choice",
     "default_rng",
     "multinomial",
     "phase_shifter",
@@ -50,6 +51,7 @@ RENDERER_FORBIDDEN_CALLS = {
     "simulate_mach_zehnder",
     "theoretical_probabilities",
 }
+RNG_MODULE_ROOTS = ("numpy.random", "random")
 STATE_VECTOR_FIELDS = {
     "input_state",
     "after_first_beam_splitter",
@@ -107,6 +109,27 @@ def _engine_imports(tree: ast.Module) -> set[tuple[str, str]]:
                 (alias.name, "*")
                 for alias in node.names
                 if _is_engine_module(alias.name)
+            )
+    return imported
+
+
+def _rng_imports(tree: ast.Module) -> set[tuple[str, str]]:
+    imported: set[tuple[str, str]] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module is not None:
+            if any(
+                node.module == root or node.module.startswith(f"{root}.")
+                for root in RNG_MODULE_ROOTS
+            ):
+                imported.update((node.module, alias.name) for alias in node.names)
+        elif isinstance(node, ast.Import):
+            imported.update(
+                (alias.name, "*")
+                for alias in node.names
+                if any(
+                    alias.name == root or alias.name.startswith(f"{root}.")
+                    for root in RNG_MODULE_ROOTS
+                )
             )
     return imported
 
@@ -234,6 +257,7 @@ def test_renderer_has_no_engine_evolution_or_rng_calls() -> None:
     tree = _parse(VISUALIZATION_DIR / "pygame_renderer.py")
 
     assert _called_names(tree).isdisjoint(RENDERER_FORBIDDEN_CALLS)
+    assert not _rng_imports(tree)
     assert not _recomputes_probability_from_state(tree)
 
 
@@ -245,6 +269,16 @@ def test_engine_import_alias_cannot_bypass_renderer_allowlist() -> None:
     )
 
     assert not _engine_imports(mutation) <= ALLOWED_ENGINE_IMPORTS["pygame_renderer.py"]
+
+
+def test_renderer_rng_mutations_are_detected() -> None:
+    direct_choice = ast.parse("import numpy as np\nnp.random.choice([0, 1])\n")
+    aliased_generator = ast.parse(
+        "from numpy.random import default_rng as make_rng\nmake_rng()\n"
+    )
+
+    assert not _called_names(direct_choice).isdisjoint(RENDERER_FORBIDDEN_CALLS)
+    assert _rng_imports(aliased_generator)
 
 
 def test_state_probability_recomputation_mutation_is_detected() -> None:
