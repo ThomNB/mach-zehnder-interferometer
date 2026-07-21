@@ -18,13 +18,13 @@ from quantum_counterfactuality.visualization.pygame_models import (
 
 WINDOW_SIZE = (1280, 800)
 
-R1_SLIDER_RECT = pygame.Rect(72, 66, 160, 8)
-R2_SLIDER_RECT = pygame.Rect(292, 66, 160, 8)
-PHASE_SLIDER_RECT = pygame.Rect(512, 66, 220, 8)
-PHOTON_INPUT_RECT = pygame.Rect(780, 48, 142, 38)
-ANIMATE_BUTTON_RECT = pygame.Rect(950, 48, 96, 38)
-RUN_BUTTON_RECT = pygame.Rect(1058, 48, 110, 38)
-RESET_BUTTON_RECT = pygame.Rect(1180, 48, 82, 38)
+R1_SLIDER_RECT = pygame.Rect(72, 82, 160, 8)
+R2_SLIDER_RECT = pygame.Rect(292, 82, 160, 8)
+PHASE_SLIDER_RECT = pygame.Rect(512, 82, 220, 8)
+PHOTON_INPUT_RECT = pygame.Rect(780, 60, 142, 38)
+ANIMATE_BUTTON_RECT = pygame.Rect(950, 60, 96, 38)
+RUN_BUTTON_RECT = pygame.Rect(1058, 60, 110, 38)
+RESET_BUTTON_RECT = pygame.Rect(1180, 60, 82, 38)
 
 SOURCE = (70, 390)
 BS1 = (265, 390)
@@ -33,6 +33,8 @@ LOWER_MIRROR = (455, 565)
 BS2 = (760, 390)
 D0 = (975, 300)
 D1 = (975, 490)
+M2_LABEL_POSITION = (425, 532)
+DISCLAIMER_POSITION = (36, 587)
 
 _BACKGROUND = (10, 17, 30)
 _PANEL = (18, 29, 47)
@@ -135,7 +137,13 @@ def _draw_header(
         suffix=" rad",
     )
 
-    _text(surface, fonts.small, "Photon count", (PHOTON_INPUT_RECT.x, 30), _MUTED)
+    _text(
+        surface,
+        fonts.small,
+        "Photon count",
+        (PHOTON_INPUT_RECT.x, PHOTON_INPUT_RECT.y - 18),
+        _MUTED,
+    )
     input_color = _CYAN if state.ui.photon_count_focused else _BORDER
     pygame.draw.rect(surface, _PANEL_ALT, PHOTON_INPUT_RECT, border_radius=6)
     pygame.draw.rect(surface, input_color, PHOTON_INPUT_RECT, 1, border_radius=6)
@@ -187,7 +195,7 @@ def _draw_slider(
         surface,
         fonts.small,
         f"{label}  {value:.2f}{suffix}",
-        (rect.x, 30),
+        (rect.x, rect.y - 25),
         _MUTED,
     )
     pygame.draw.rect(surface, _BORDER, rect, border_radius=4)
@@ -257,7 +265,7 @@ def _draw_apparatus(
     _mirror(surface, UPPER_MIRROR, rising=True)
     _component_label(surface, fonts, "M1", (438, 184))
     _mirror(surface, LOWER_MIRROR, rising=False)
-    _component_label(surface, fonts, "M2", (438, 583))
+    _component_label(surface, fonts, "M2", M2_LABEL_POSITION)
 
     phase_point = (592, 486)
     pygame.draw.rect(surface, _PANEL_ALT, pygame.Rect(phase_point[0] - 7, phase_point[1] - 16, 14, 32))
@@ -272,7 +280,7 @@ def _draw_apparatus(
         surface,
         fonts.small,
         "Packet opacity qualitatively represents amplitude magnitude; it is not probability or a path measurement.",
-        (36, 587),
+        DISCLAIMER_POSITION,
         _MUTED,
     )
 

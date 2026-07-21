@@ -8,6 +8,7 @@ import numpy as np
 import pygame
 import pytest
 
+from quantum_counterfactuality.visualization import pygame_renderer
 from quantum_counterfactuality.visualization.pygame_controller import (
     STAGE_DURATIONS,
     create_initial_state,
@@ -89,6 +90,21 @@ def test_named_controls_fit_inside_window() -> None:
         RUN_BUTTON_RECT,
     ):
         assert window.contains(rect)
+
+
+def test_header_controls_leave_clear_space_below_title() -> None:
+    assert R1_SLIDER_RECT.top - 25 >= 48
+    assert R2_SLIDER_RECT.top - 25 >= 48
+
+
+def test_mirror_label_does_not_overlap_packet_opacity_note() -> None:
+    pygame.init()
+    fonts = create_fonts()
+
+    assert (
+        pygame_renderer.M2_LABEL_POSITION[1] + fonts.small.get_height() + 8
+        <= pygame_renderer.DISCLAIMER_POSITION[1]
+    )
 
 
 @pytest.mark.parametrize(
