@@ -1,0 +1,160 @@
+{
+  "pages": 1,
+  "bottom": 57.0,
+  "font_size": 10.2,
+  "bullets": 15,
+  "line_audit": [
+    {
+      "entry": 8,
+      "text": "Modeled ideal single-photon Mach-Zehnder interference in Python/NumPy using unitary operators and Born-rule probabilities.",
+      "lines": [
+        "Modeled ideal single-photon Mach-Zehnder interference in Python/NumPy using unitary operators and Born-rule probabilities."
+      ],
+      "fill": [
+        0.981
+      ]
+    },
+    {
+      "entry": 8,
+      "text": "Reproduced analytical fringes across 361 phase values and analyzed Monte Carlo convergence up to 10,000 simulated detections.",
+      "lines": [
+        "Reproduced analytical fringes across 361 phase values and analyzed Monte Carlo convergence up to 10,000 simulated detections."
+      ],
+      "fill": [
+        0.999
+      ]
+    },
+    {
+      "entry": 8,
+      "text": "Built Pygame and Streamlit interfaces to explore phase, reflectivity, and detector statistics; validated the project with 306 tests.",
+      "lines": [
+        "Built Pygame and Streamlit interfaces to explore phase, reflectivity, and detector statistics; validated the project with 306 tests."
+      ],
+      "fill": [
+        0.977
+      ]
+    },
+    {
+      "entry": 5,
+      "text": "Studied capillary-wave fluctuation spectra at a liquid interface under Professor Yang Yang at East China Normal University, using LAMMPS molecular-dynamics simulations and Linux scripts to model spectra and automate analysis of simulation data.",
+      "lines": [
+        "Studied capillary-wave fluctuation spectra at a liquid interface under Professor Yang Yang at East China Normal University,",
+        "using LAMMPS molecular-dynamics simulations and Linux scripts to model spectra and automate analysis of simulation data."
+      ],
+      "fill": [
+        0.96,
+        0.977
+      ]
+    },
+    {
+      "entry": 6,
+      "text": "Led six students across two schools to develop and present a CERN physics experiment proposal within technical constraints.",
+      "lines": [
+        "Led six students across two schools to develop and present a CERN physics experiment proposal within technical constraints."
+      ],
+      "fill": [
+        0.968
+      ]
+    },
+    {
+      "entry": 0,
+      "text": "Built ML models using 49,000+ international matches and 1,300+ player injury records; achieved 60.6% prediction accuracy.",
+      "lines": [
+        "Built ML models using 49,000+ international matches and 1,300+ player injury records; achieved 60.6% prediction accuracy."
+      ],
+      "fill": [
+        0.968
+      ]
+    },
+    {
+      "entry": 0,
+      "text": "Generated forecasts for 72 matches in the 2026 FIFA World Cup using models trained on historical match and injury data.",
+      "lines": [
+        "Generated forecasts for 72 matches in the 2026 FIFA World Cup using models trained on historical match and injury data."
+      ],
+      "fill": [
+        0.943
+      ]
+    },
+    {
+      "entry": 1,
+      "text": "Built a Python pipeline with YOLOv8 and ByteTrack to detect and track players, referees, and the ball in youth soccer videos.",
+      "lines": [
+        "Built a Python pipeline with YOLOv8 and ByteTrack to detect and track players, referees, and the ball in youth soccer videos."
+      ],
+      "fill": [
+        0.972
+      ]
+    },
+    {
+      "entry": 1,
+      "text": "Added team identification, possession estimates, and annotated video output; verified the pipeline with 72 automated tests.",
+      "lines": [
+        "Added team identification, possession estimates, and annotated video output; verified the pipeline with 72 automated tests."
+      ],
+      "fill": [
+        0.945
+      ]
+    },
+    {
+      "entry": 2,
+      "text": "Led a five-student team to build an AI training copilot for mental-health counselors in India; won the Hoover Tower Grand Prize.",
+      "lines": [
+        "Led a five-student team to build an AI training copilot for mental-health counselors in India; won the Hoover Tower Grand Prize."
+      ],
+      "fill": [
+        0.998
+      ]
+    },
+    {
+      "entry": 2,
+      "text": "Conducted user research and designed psychology-informed prompts for simulated patient conversations in counselor training.",
+      "lines": [
+        "Conducted user research and designed psychology-informed prompts for simulated patient conversations in counselor training."
+      ],
+      "fill": [
+        0.977
+      ]
+    },
+    {
+      "entry": 3,
+      "text": "Authored a 15-page paper comparing five ML models with LLM-based methods for predicting soccer player injury duration.",
+      "lines": [
+        "Authored a 15-page paper comparing five ML models with LLM-based methods for predicting soccer player injury duration."
+      ],
+      "fill": [
+        0.963
+      ]
+    },
+    {
+      "entry": 3,
+      "text": "Improved YOLO detection through Python preprocessing, feature refinement, deployment, and GridSearchCV model tuning.",
+      "lines": [
+        "Improved YOLO detection through Python preprocessing, feature refinement, deployment, and GridSearchCV model tuning."
+      ],
+      "fill": [
+        0.964
+      ]
+    },
+    {
+      "entry": 4,
+      "text": "Analyzed 600+ datasets and wrote a 25-page paper on Olympic sports using AHP, entropy weighting, and logistic modeling.",
+      "lines": [
+        "Analyzed 600+ datasets and wrote a 25-page paper on Olympic sports using AHP, entropy weighting, and logistic modeling."
+      ],
+      "fill": [
+        0.961
+      ]
+    },
+    {
+      "entry": 7,
+      "text": "Founded a 20+ member physics club; mentored students and held seven events covering physics, engineering, and astronomy.",
+      "lines": [
+        "Founded a 20+ member physics club; mentored students and held seven events covering physics, engineering, and astronomy."
+      ],
+      "fill": [
+        0.971
+      ]
+    }
+  ]
+}
