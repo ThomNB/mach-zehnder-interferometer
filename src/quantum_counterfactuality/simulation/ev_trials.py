@@ -61,6 +61,9 @@ class RepeatedInterrogationResult:
     ``unresolved`` objects were still inconclusive after ``max_photons``.
     """
 
+    first_beam_splitter_reflectivity: float
+    second_beam_splitter_reflectivity: float
+    phase: float
     n_objects: int
     max_photons: int
     found_without_absorption: int
@@ -169,6 +172,9 @@ def run_repeated_interrogation(
         if pending == 0:
             break
     return RepeatedInterrogationResult(
+        first_beam_splitter_reflectivity=float(first_reflectivity),
+        second_beam_splitter_reflectivity=float(second_reflectivity),
+        phase=float(phase),
         n_objects=objects,
         max_photons=photon_limit,
         found_without_absorption=found,

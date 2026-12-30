@@ -1,5 +1,9 @@
 """Random sampling for validated deterministic quantum experiments."""
 
+from quantum_counterfactuality.simulation.convergence import (
+    ConvergenceStudy,
+    run_convergence_study,
+)
 from quantum_counterfactuality.simulation.ev_trials import (
     EVMonteCarloResult,
     OutcomeLabel,
@@ -16,11 +20,13 @@ from quantum_counterfactuality.simulation.monte_carlo import (
 )
 
 __all__ = [
+    "ConvergenceStudy",
     "DetectorLabel",
     "EVMonteCarloResult",
     "MonteCarloResult",
     "OutcomeLabel",
     "RepeatedInterrogationResult",
+    "run_convergence_study",
     "run_ev_single_trial",
     "run_ev_trials",
     "run_repeated_interrogation",
