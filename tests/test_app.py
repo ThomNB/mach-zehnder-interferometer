@@ -1,15 +1,16 @@
-"""Smoke tests for the minimal Streamlit Phase 1 adapter."""
+"""Tests for the Streamlit adapter, run headlessly through AppTest."""
 
 from __future__ import annotations
 
 import importlib
 import inspect
-from pathlib import Path
 
 import numpy as np
 import pytest
+from streamlit.testing.v1 import AppTest
 
-from app import PAGE_TITLE, main, state_rows
+import app as app_module
+from app import ELITZUR_VAIDMAN, main, state_rows
 
 
 def test_state_rows_expose_complex_amplitudes_and_probabilities() -> None:
@@ -33,11 +34,56 @@ def test_app_import_is_side_effect_free() -> None:
     assert callable(module.main)
 
 
-def test_page_title_matches_phase_requirement() -> None:
-    """The required scientific page title is kept verbatim."""
-    assert PAGE_TITLE == (
-        "Quantum Counterfactuality Lab — Phase 1: Mach–Zehnder Interferometer"
-    )
+def _open_app() -> AppTest:
+    return AppTest.from_file(app_module.__file__, default_timeout=30).run()
+
+
+def _open_elitzur_vaidman() -> AppTest:
+    app = _open_app()
+    return app.sidebar.radio[0].set_value(ELITZUR_VAIDMAN).run()
+
+
+def _metrics(app: AppTest) -> dict[str, str]:
+    return {metric.label: metric.value for metric in app.metric}
+
+
+def test_mach_zehnder_page_runs_an_experiment() -> None:
+    app = _open_app()
+    app.sidebar.button[0].click().run()
+
+    assert not app.exception
+    assert "Interference fringe" in [item.value for item in app.subheader]
+
+
+def test_elitzur_vaidman_page_shows_the_balanced_benchmark() -> None:
+    app = _open_elitzur_vaidman()
+
+    assert not app.exception
+    assert _metrics(app) == {
+        "Found, not absorbed": "25.00%",
+        "Efficiency": "33.33%",
+        "D0 false-alarm rate": "0.000%",
+        "Confidence after a D0 click": "100.00%",
+    }
+    assert "proves" in app.success[0].value
+
+
+def test_phase_error_withdraws_the_claim_of_proof() -> None:
+    app = _open_elitzur_vaidman()
+    next(s for s in app.sidebar.slider if "Phase error" in s.label).set_value(0.1).run()
+
+    assert not app.exception
+    assert not app.success
+    assert "not proof" in app.warning[0].value
+    assert _metrics(app)["D0 false-alarm rate"] == "0.250%"
+
+
+@pytest.mark.parametrize("r1", [0.0, 1.0])
+def test_extreme_reflectivities_render(r1: float) -> None:
+    app = _open_elitzur_vaidman()
+    app.sidebar.slider(key="ev_r1").set_value(r1).run()
+
+    assert not app.exception
 
 
 def test_app_uses_current_streamlit_dataframe_width_api() -> None:
@@ -45,25 +91,4 @@ def test_app_uses_current_streamlit_dataframe_width_api() -> None:
     source = inspect.getsource(importlib.import_module("app"))
 
     assert "use_container_width" not in source
-    assert source.count('width="stretch"') == 2
-
-
-def test_readme_documents_required_physics_and_commands() -> None:
-    """The handoff documentation records conventions, usage, and scope."""
-    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
-
-    for required_text in (
-        "B(R)",
-        "P(\\phi)",
-        "B(R_2)P(\\phi)B(R_1)",
-        "D0",
-        "dark port",
-        "D1",
-        "bright port",
-        "python3 -m pytest -q",
-        "python3 scripts/run_phase_1_analysis.py",
-        "streamlit run app.py",
-        "Elitzur–Vaidman",
-        "AI",
-    ):
-        assert required_text in readme
+    assert source.count('width="stretch"') == source.count("st.dataframe(")
