@@ -52,6 +52,8 @@ def test_animation_stage_order_is_explicit() -> None:
     assert ANIMATION_STAGE_ORDER == (
         AnimationStage.SOURCE_TO_BS1,
         AnimationStage.DUAL_PATH_TO_MIRRORS,
+        AnimationStage.DUAL_PATH_TO_PHASE,
+        AnimationStage.DUAL_PATH_TO_OBJECT,
         AnimationStage.DUAL_PATH_TO_BS2,
         AnimationStage.BS2_TO_DETECTOR,
         AnimationStage.DETECTOR_CLICK,

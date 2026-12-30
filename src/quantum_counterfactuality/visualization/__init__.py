@@ -1,4 +1,4 @@
-"""Result-only plots and stable Phase 1.5 presentation entry points."""
+"""Result-only plots and stable interactive presentation entry points."""
 
 from quantum_counterfactuality.visualization.pygame_controller import (
     advance_animation,
@@ -10,6 +10,8 @@ from quantum_counterfactuality.visualization.pygame_controller import (
     reset_statistics,
     run_batch_experiment,
     start_single_photon,
+    toggle_dark_port_lock,
+    toggle_object,
     update_parameters,
 )
 from quantum_counterfactuality.visualization.pygame_models import (
@@ -46,5 +48,7 @@ __all__ = [
     "run_batch_experiment",
     "save_figure",
     "start_single_photon",
+    "toggle_dark_port_lock",
+    "toggle_object",
     "update_parameters",
 ]

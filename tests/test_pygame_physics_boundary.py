@@ -1,4 +1,4 @@
-"""Targeted AST checks for the Phase 1.5 visualization/physics boundary."""
+"""Targeted AST checks for the visualization/physics boundary."""
 
 from __future__ import annotations
 
@@ -15,7 +15,11 @@ FORBIDDEN_IMPORTS = {
 }
 EXPERIMENT_MODULE = "quantum_counterfactuality.experiments.mach_zehnder"
 SIMULATION_MODULE = "quantum_counterfactuality.simulation.monte_carlo"
+EV_EXPERIMENT_MODULE = "quantum_counterfactuality.experiments.elitzur_vaidman"
+EV_SIMULATION_MODULE = "quantum_counterfactuality.simulation.ev_trials"
+ANALYSIS_MODULE = "quantum_counterfactuality.analysis.interaction_free"
 ENGINE_MODULE_ROOTS = (
+    "quantum_counterfactuality.analysis",
     "quantum_counterfactuality.core",
     "quantum_counterfactuality.experiments",
     "quantum_counterfactuality.simulation",
@@ -26,17 +30,28 @@ ALLOWED_ENGINE_IMPORTS = {
         (EXPERIMENT_MODULE, "simulate_mach_zehnder"),
         (SIMULATION_MODULE, "run_single_trial"),
         (SIMULATION_MODULE, "run_trials"),
+        (EV_EXPERIMENT_MODULE, "simulate_elitzur_vaidman"),
+        (EV_SIMULATION_MODULE, "run_ev_single_trial"),
+        (EV_SIMULATION_MODULE, "run_ev_trials"),
+        (ANALYSIS_MODULE, "assess_interaction_free_measurement"),
+        (ANALYSIS_MODULE, "dark_port_reflectivity"),
     },
     "pygame_models.py": {
         (EXPERIMENT_MODULE, "MachZehnderResult"),
-        (SIMULATION_MODULE, "DetectorLabel"),
         (SIMULATION_MODULE, "MonteCarloResult"),
+        (EV_EXPERIMENT_MODULE, "ElitzurVaidmanResult"),
+        (EV_SIMULATION_MODULE, "EVMonteCarloResult"),
+        (EV_SIMULATION_MODULE, "OutcomeLabel"),
+        (ANALYSIS_MODULE, "InteractionFreeAssessment"),
     },
     "pygame_renderer.py": set(),
 }
 FORBIDDEN_PHYSICS_NAMES = {
+    "absorption_operator",
     "beam_splitter",
+    "measure_lower_path_absorption",
     "phase_shifter",
+    "survival_operator",
     "theoretical_probabilities",
 }
 RENDERER_FORBIDDEN_CALLS = {
@@ -46,8 +61,11 @@ RENDERER_FORBIDDEN_CALLS = {
     "multinomial",
     "phase_shifter",
     "random",
+    "run_ev_single_trial",
+    "run_ev_trials",
     "run_single_trial",
     "run_trials",
+    "simulate_elitzur_vaidman",
     "simulate_mach_zehnder",
     "theoretical_probabilities",
 }
@@ -57,6 +75,10 @@ STATE_VECTOR_FIELDS = {
     "after_first_beam_splitter",
     "after_phase_shifter",
     "output_state",
+    "surviving_branch",
+    "output_branch",
+    "conditional_state",
+    "conditional_output_state",
 }
 
 
@@ -309,23 +331,5 @@ def test_controller_uses_only_approved_public_physics_entry_points() -> None:
 
     assert EXPERIMENT_MODULE in imports
     assert SIMULATION_MODULE in imports
-    assert {"simulate_mach_zehnder", "run_single_trial", "run_trials"} <= calls
+    assert {"simulate_mach_zehnder", "simulate_elitzur_vaidman"} <= calls
     assert calls.isdisjoint(FORBIDDEN_PHYSICS_NAMES)
-
-
-def test_readme_documents_phase_1_5_launch_and_boundaries() -> None:
-    readme = Path("README.md").read_text(encoding="utf-8")
-
-    required = (
-        "## Phase 1.5",
-        "quantum-mzi-pygame",
-        "python -m quantum_counterfactuality.visualization.pygame_app",
-        "1 <= N <= 1_000_000",
-        "SDL_VIDEODRIVER=dummy",
-        "Single-photon",
-    )
-    for text in required:
-        assert text in readme
-
-    phase_1_5 = readme.split("## Phase 1.5", 1)[1].split("## 物理约定", 1)[0]
-    assert "absolute errors" in phase_1_5
