@@ -1,4 +1,4 @@
-"""Interactive Pygame event loop for the Phase 1.5 visualization."""
+"""Interactive Pygame event loop for the quantum laboratory."""
 
 from __future__ import annotations
 
@@ -14,11 +14,13 @@ from quantum_counterfactuality.visualization.pygame_controller import (
     cancel_animation,
     commit_photon_count,
     create_initial_state,
+    move_slider,
     photon_count_buffer_is_valid,
     reset_statistics,
     run_batch_experiment,
     start_single_photon,
-    update_parameters,
+    toggle_dark_port_lock,
+    toggle_object,
 )
 from quantum_counterfactuality.visualization.pygame_models import (
     AnimationStage,
@@ -27,6 +29,9 @@ from quantum_counterfactuality.visualization.pygame_models import (
 )
 from quantum_counterfactuality.visualization.pygame_renderer import (
     ANIMATE_BUTTON_RECT,
+    DARK_PORT_BUTTON_RECT,
+    OBJECT_BUTTON_RECT,
+    PHASE_PRESETS,
     PHASE_SLIDER_RECT,
     PHOTON_INPUT_RECT,
     R1_SLIDER_RECT,
@@ -40,6 +45,8 @@ from quantum_counterfactuality.visualization.pygame_renderer import (
 )
 
 _MAX_COUNT_BUFFER_LENGTH = 7
+# One slider pixel spans about 0.029 rad, so special angles need help to be hit.
+_PHASE_SNAP_RADIANS = 0.03
 
 
 def update_slider_from_pointer(
@@ -51,22 +58,23 @@ def update_slider_from_pointer(
     if state.animation.stage is not AnimationStage.IDLE:
         return replace(state, status="Controls disabled while photon is in flight")
 
-    parameters = state.parameters
     if slider == "R1":
         value = round(slider_value_from_x(x, R1_SLIDER_RECT, 0.0, 1.0), 2)
-        parameters = replace(parameters, first_reflectivity=value)
     elif slider == "R2":
         value = round(slider_value_from_x(x, R2_SLIDER_RECT, 0.0, 1.0), 2)
-        parameters = replace(parameters, second_reflectivity=value)
     elif slider == "phase":
-        value = round(
-            slider_value_from_x(x, PHASE_SLIDER_RECT, 0.0, math.tau),
-            2,
-        )
-        parameters = replace(parameters, phase=value)
+        value = _snap_phase(slider_value_from_x(x, PHASE_SLIDER_RECT, 0.0, math.tau))
     else:
         raise ValueError(f"Unknown slider: {slider}")
-    return update_parameters(state, parameters)
+    return move_slider(state, slider, value)
+
+
+def _snap_phase(phase: float) -> float:
+    """Return an exact quarter turn when close to one, else hundredths."""
+    quarter_turn = round(phase / (math.pi / 2.0)) * (math.pi / 2.0)
+    if abs(phase - quarter_turn) <= _PHASE_SNAP_RADIANS:
+        return quarter_turn
+    return round(phase, 2)
 
 
 def handle_count_key(
@@ -121,7 +129,7 @@ def run_pygame_app(
     try:
         pygame.init()
         screen = pygame.display.set_mode(WINDOW_SIZE)
-        pygame.display.set_caption("Quantum Counterfactuality Lab — Mach-Zehnder")
+        pygame.display.set_caption("Quantum Counterfactuality Lab")
         fonts = create_fonts()
         clock = pygame.time.Clock()
     except pygame.error as error:
@@ -199,6 +207,13 @@ def _handle_pointer_down(
         return start_single_photon(state, rng=rng)
     if RUN_BUTTON_RECT.collidepoint(position):
         return run_batch_experiment(state, rng=rng)
+    if OBJECT_BUTTON_RECT.collidepoint(position):
+        return toggle_object(state)
+    if DARK_PORT_BUTTON_RECT.collidepoint(position):
+        return toggle_dark_port_lock(state)
+    for _, phase, preset_rect in PHASE_PRESETS:
+        if preset_rect.collidepoint(position):
+            return move_slider(state, "phase", phase)
 
     for slider, rect in (
         ("R1", R1_SLIDER_RECT),
