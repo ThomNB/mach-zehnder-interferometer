@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import Literal, Mapping, TypeAlias, cast
 
 import numpy as np
 from numpy.typing import ArrayLike
 
+from quantum_counterfactuality.core.arrays import (
+    readonly_float_mapping,
+    readonly_int_mapping,
+)
 from quantum_counterfactuality.core.validation import (
     DEFAULT_ATOL,
     DETECTOR_LABELS,
@@ -20,18 +23,11 @@ from quantum_counterfactuality.experiments.mach_zehnder import theoretical_proba
 DetectorLabel: TypeAlias = Literal["D0", "D1"]
 
 
-def _readonly_int_mapping(values: Mapping[str, int]) -> Mapping[str, int]:
-    return MappingProxyType({key: int(value) for key, value in values.items()})
-
-
-def _readonly_float_mapping(values: Mapping[str, float]) -> Mapping[str, float]:
-    return MappingProxyType({key: float(value) for key, value in values.items()})
-
-
-def _resolve_rng(
+def resolve_rng(
     rng: np.random.Generator | None,
     seed: int | None,
 ) -> np.random.Generator:
+    """Return the injected generator, or a fresh one from an optional seed."""
     if rng is not None and seed is not None:
         raise ValueError("Provide either rng or seed, not both.")
     if rng is not None:
@@ -58,7 +54,7 @@ class MonteCarloResult:
 
     def __post_init__(self) -> None:
         """Defensively freeze all detector mappings."""
-        object.__setattr__(self, "counts", _readonly_int_mapping(self.counts))
+        object.__setattr__(self, "counts", readonly_int_mapping(self.counts))
         for field_name in (
             "observed_frequencies",
             "theoretical_probabilities",
@@ -68,7 +64,7 @@ class MonteCarloResult:
             object.__setattr__(
                 self,
                 field_name,
-                _readonly_float_mapping(getattr(self, field_name)),
+                readonly_float_mapping(getattr(self, field_name)),
             )
 
 
@@ -83,7 +79,7 @@ def run_single_trial(
     atol: float = DEFAULT_ATOL,
 ) -> DetectorLabel:
     """Sample one `D0` or `D1` detection from ideal theoretical probabilities."""
-    generator = _resolve_rng(rng, seed)
+    generator = resolve_rng(rng, seed)
     probabilities = theoretical_probabilities(
         first_reflectivity,
         second_reflectivity,
@@ -108,7 +104,7 @@ def run_trials(
 ) -> MonteCarloResult:
     """Run repeated ideal detections and return counts and binomial statistics."""
     trial_count = validate_trial_count(n_trials)
-    generator = _resolve_rng(rng, seed)
+    generator = resolve_rng(rng, seed)
     probabilities = theoretical_probabilities(
         first_reflectivity,
         second_reflectivity,

@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 from numbers import Integral, Real
-from typing import Final, Mapping
+from typing import Final, Mapping, Sequence
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 DEFAULT_ATOL: Final[float] = 1e-12
 DETECTOR_LABELS: Final[tuple[str, str]] = ("D0", "D1")
+
+# Squared amplitude roundoff. Path amplitudes are O(1), so each carries a few
+# machine epsilons of error; a probability below the square of that error cannot
+# be told apart from an exact dark port. This is deliberately far below
+# ``DEFAULT_ATOL``: a real 1e-13 leak must survive, because later phases interpret
+# a non-zero dark port as a false-positive rate.
+PROBABILITY_ROUNDOFF: Final[float] = float((8.0 * np.finfo(np.float64).eps) ** 2)
 
 
 def _is_boolean(value: object) -> bool:
@@ -96,49 +103,52 @@ def validate_seed(seed: int) -> int:
     return value
 
 
+def validate_probability(probability: float, *, name: str) -> float:
+    """Return a finite real probability in the closed interval [0, 1]."""
+    if _is_boolean(probability) or not isinstance(probability, Real):
+        raise TypeError(f"{name} must be a real number, not a boolean.")
+    value = float(probability)
+    if not np.isfinite(value) or value < 0.0 or value > 1.0:
+        raise ValueError(f"{name} must be finite and lie in [0, 1].")
+    return value
+
+
 def validate_probabilities(
     probabilities: Mapping[str, float],
     *,
+    labels: Sequence[str] = DETECTOR_LABELS,
     atol: float = DEFAULT_ATOL,
 ) -> dict[str, float]:
-    """Validate and clean a two-detector Born probability mapping.
+    """Validate and clean a complete, mutually exclusive outcome mapping.
 
-    Only deviations no larger than ``atol`` are clipped or renormalized.
-    Significant negativity, values above one, or non-conservation raise.
+    ``atol`` only decides whether the input is acceptable: larger negativity,
+    values above one, or non-conservation raise. It never erases a small but
+    genuine probability. Only values below ``PROBABILITY_ROUNDOFF`` become zero.
     """
     tolerance = validate_atol(atol)
-    if set(probabilities) != set(DETECTOR_LABELS):
-        raise ValueError("probabilities must contain exactly the keys D0 and D1.")
+    if set(probabilities) != set(labels):
+        expected = ", ".join(labels)
+        raise ValueError(f"probabilities must contain exactly the keys {expected}.")
 
     cleaned: dict[str, float] = {}
-    for detector in DETECTOR_LABELS:
-        probability = probabilities[detector]
+    for label in labels:
+        probability = probabilities[label]
         if _is_boolean(probability) or not isinstance(probability, Real):
-            raise TypeError(f"Probability for {detector} must be a real number.")
+            raise TypeError(f"Probability for {label} must be a real number.")
         value = float(probability)
         if not np.isfinite(value):
-            raise ValueError(f"Probability for {detector} must be finite.")
+            raise ValueError(f"Probability for {label} must be finite.")
         if value < -tolerance or value > 1.0 + tolerance:
             raise ValueError(
-                f"Probability for {detector}={value} lies outside [0, 1] "
+                f"Probability for {label}={value} lies outside [0, 1] "
                 f"beyond atol={tolerance}."
             )
-        cleaned[detector] = min(1.0, max(0.0, value))
+        cleaned[label] = 0.0 if value < PROBABILITY_ROUNDOFF else min(1.0, value)
 
     total = sum(cleaned.values())
     if not np.isclose(total, 1.0, rtol=0.0, atol=tolerance):
         raise ValueError(
-            f"Detector probabilities must sum to one within atol={tolerance}; "
+            f"Outcome probabilities must sum to one within atol={tolerance}; "
             f"received {total}."
         )
-    if total == 0.0:
-        raise ValueError("Detector probabilities cannot both be zero.")
-
-    normalized = {detector: cleaned[detector] / total for detector in DETECTOR_LABELS}
-    for detector, value in normalized.items():
-        if np.isclose(value, 0.0, rtol=0.0, atol=tolerance):
-            normalized[detector] = 0.0
-        elif np.isclose(value, 1.0, rtol=0.0, atol=tolerance):
-            normalized[detector] = 1.0
-    return normalized
-
+    return {label: cleaned[label] / total for label in labels}

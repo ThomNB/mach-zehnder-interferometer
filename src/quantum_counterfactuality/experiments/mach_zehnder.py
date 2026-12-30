@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import Mapping
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from quantum_counterfactuality.core.arrays import (
+    readonly_complex,
+    readonly_float,
+    readonly_float_mapping,
+)
 from quantum_counterfactuality.core.operators import beam_splitter, phase_shifter
 from quantum_counterfactuality.core.states import upper_path_state
 from quantum_counterfactuality.core.validation import (
@@ -19,22 +23,6 @@ from quantum_counterfactuality.core.validation import (
     validate_reflectivity,
     validate_state,
 )
-
-
-def _readonly_complex_vector(values: ArrayLike) -> NDArray[np.complex128]:
-    vector = np.array(values, dtype=np.complex128, copy=True)
-    vector.flags.writeable = False
-    return vector
-
-
-def _readonly_float_array(values: ArrayLike) -> NDArray[np.float64]:
-    array = np.array(values, dtype=np.float64, copy=True)
-    array.flags.writeable = False
-    return array
-
-
-def _readonly_float_mapping(values: Mapping[str, float]) -> Mapping[str, float]:
-    return MappingProxyType({key: float(value) for key, value in values.items()})
 
 
 @dataclass(frozen=True)
@@ -52,22 +40,22 @@ class MachZehnderResult:
 
     def __post_init__(self) -> None:
         """Defensively freeze array and mapping contents."""
-        object.__setattr__(self, "input_state", _readonly_complex_vector(self.input_state))
+        object.__setattr__(self, "input_state", readonly_complex(self.input_state))
         object.__setattr__(
             self,
             "after_first_beam_splitter",
-            _readonly_complex_vector(self.after_first_beam_splitter),
+            readonly_complex(self.after_first_beam_splitter),
         )
         object.__setattr__(
             self,
             "after_phase_shifter",
-            _readonly_complex_vector(self.after_phase_shifter),
+            readonly_complex(self.after_phase_shifter),
         )
-        object.__setattr__(self, "output_state", _readonly_complex_vector(self.output_state))
+        object.__setattr__(self, "output_state", readonly_complex(self.output_state))
         object.__setattr__(
             self,
             "detector_probabilities",
-            _readonly_float_mapping(self.detector_probabilities),
+            readonly_float_mapping(self.detector_probabilities),
         )
 
 
@@ -83,16 +71,16 @@ class PhaseScanResult:
 
     def __post_init__(self) -> None:
         """Defensively freeze all scan arrays."""
-        object.__setattr__(self, "phases", _readonly_float_array(self.phases))
+        object.__setattr__(self, "phases", readonly_float(self.phases))
         object.__setattr__(
             self,
             "d0_probabilities",
-            _readonly_float_array(self.d0_probabilities),
+            readonly_float(self.d0_probabilities),
         )
         object.__setattr__(
             self,
             "d1_probabilities",
-            _readonly_float_array(self.d1_probabilities),
+            readonly_float(self.d1_probabilities),
         )
 
 
