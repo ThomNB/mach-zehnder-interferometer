@@ -40,7 +40,7 @@ from quantum_counterfactuality.visualization.probability_plots import (
 
 PAGE_TITLE = "Quantum Counterfactuality Lab"
 MACH_ZEHNDER = "Mach–Zehnder interferometer"
-ELITZUR_VAIDMAN = "Elitzur–Vaidman: find an object without touching it"
+ELITZUR_VAIDMAN = "Elitzur–Vaidman interaction-free measurement"
 DEFAULT_SEED = 20_260_716
 MAX_PHOTONS = 100_000_000
 

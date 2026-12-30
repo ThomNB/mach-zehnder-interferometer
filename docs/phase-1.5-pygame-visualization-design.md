@@ -1,5 +1,8 @@
 # Phase 1.5 Design: Interactive Pygame Mach–Zehnder Visualization
 
+> Phase 2 changed the animation stages, the phase control, and the state shown
+> after a click. See section 6 of the [Phase 2 design](phase-2-elitzur-vaidman-design.md).
+
 ## 1. Scope
 
 Phase 1.5 adds a desktop visual experiment layer above the validated Phase 1
@@ -31,7 +34,7 @@ Streamlit page or Matplotlib result plots.
 
 Pygame consumes the existing convention unchanged:
 
-\[
+```math
 B(R)=
 \begin{pmatrix}
 \sqrt R&i\sqrt{1-R}\\
@@ -43,18 +46,18 @@ P(\phi)=
 1&0\\
 0&e^{i\phi}
 \end{pmatrix}.
-\]
+```
 
-\[
+```math
 |\psi_{\mathrm{out}}\rangle=B(R_2)P(\phi)B(R_1)|u\rangle.
-\]
+```
 
 For `R1=R2=0.5`:
 
-\[
+```math
 P(D_0)=\sin^2(\phi/2),\qquad
 P(D_1)=\cos^2(\phi/2).
-\]
+```
 
 At `phi=0`, D0 is the dark port and D1 is the bright port. The Pygame layer
 does not implement these matrices or formulas. It calls:
