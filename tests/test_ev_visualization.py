@@ -25,7 +25,12 @@ from quantum_counterfactuality.simulation.ev_trials import (
     run_ev_trials,
     run_repeated_interrogation,
 )
-from quantum_counterfactuality.visualization import ev_plots, noise_plots, zeno_plots
+from quantum_counterfactuality.visualization import (
+    comparison_plots,
+    ev_plots,
+    noise_plots,
+    zeno_plots,
+)
 from scripts.run_phase_2_analysis import run_analysis
 
 
@@ -35,7 +40,7 @@ def close_figures():
     plt.close("all")
 
 
-@pytest.mark.parametrize("module", [ev_plots, noise_plots, zeno_plots])
+@pytest.mark.parametrize("module", [ev_plots, noise_plots, zeno_plots, comparison_plots])
 def test_plot_modules_only_import_result_types_from_the_engine(module) -> None:
     """Figures may name result classes but never an engine function."""
     imported = {

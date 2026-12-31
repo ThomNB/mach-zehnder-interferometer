@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import re
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from quantum_counterfactuality import (
     assess_interaction_free_measurement,
     assess_noisy_measurement,
     assess_zeno,
+    compare_schemes,
     dark_port_reflectivity,
     find_best_beam_splitters,
 )
@@ -112,3 +114,48 @@ def test_phase_four_table_matches_the_engine() -> None:
         found = assess_zeno(int(count), noise=bench)
         assert float(efficiency) == pytest.approx(100 * found.efficiency, abs=0.051)
         assert float(odds) == pytest.approx(found.likelihood_ratio, abs=0.051)
+
+
+@pytest.mark.parametrize("path", [README, Path("docs/phase-5-comparison-design.md")])
+def test_comparison_table_matches_the_published_data(path: Path) -> None:
+    source = Path("results/data/compare_certainty.csv").read_text("utf-8")
+    text = path.read_text("utf-8")
+    names = {
+        "direct": "Direct light",
+        "single_pass": "Single-pass interferometer",
+        "zeno": "Quantum Zeno",
+    }
+    rows = [row for row in csv.DictReader(source.splitlines()) if row["error"] == "0.01"]
+    assert len(rows) == 3
+
+    for row in rows:
+        absorbed, sent, unharmed = (
+            float(row[key])
+            for key in (
+                "absorbed_simulated",
+                "photons_simulated",
+                "found_unharmed_simulated",
+            )
+        )
+        name = names[row["scheme"]]
+        assert f"| {name} | {absorbed:.2f} | {sent:.1f} | {unharmed:.0%} |" in text
+
+
+def test_equipment_table_matches_the_published_data() -> None:
+    source = Path("results/data/compare_equipment.csv").read_text("utf-8")
+    text = Path("docs/phase-5-comparison-design.md").read_text("utf-8")
+    doses = [float(row["dose_per_decade"]) for row in csv.DictReader(source.splitlines())]
+    assert len(doses) == 21
+
+    for start in range(0, len(doses), 3):
+        direct, single, zeno = doses[start : start + 3]
+        assert f"| {direct:.3f} | {single:.3f} | {zeno:.3f} |" in text
+
+
+def test_documented_doses_match_the_engine() -> None:
+    optima = compare_schemes(noise=NoiseModel(0.01, 0.05, 0.05, 0.7, 1e-4))
+
+    expected = ", ".join(
+        f"{name} {optimum.dose_per_decade:.2f}" for name, optimum in optima.items()
+    )
+    assert f"# {expected}:" in README.read_text("utf-8")

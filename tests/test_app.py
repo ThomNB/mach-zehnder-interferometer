@@ -10,7 +10,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import app as app_module
-from app import ELITZUR_VAIDMAN, IMPERFECT, ZENO, main, state_rows
+from app import COMPARISON, ELITZUR_VAIDMAN, IMPERFECT, ZENO, main, state_rows
 
 
 def test_state_rows_expose_complex_amplitudes_and_probabilities() -> None:
@@ -112,6 +112,25 @@ def test_zeno_page_handles_its_range(count: int) -> None:
     app.sidebar.slider(key="zeno_n").set_value(count).run()
 
     assert not app.exception
+
+
+def test_comparison_page_names_the_gentlest_scheme() -> None:
+    app = _open_app().sidebar.radio[0].set_value(COMPARISON).run()
+
+    assert not app.exception
+    assert "Quantum Zeno is gentlest" in app.success[0].value
+
+
+@pytest.mark.parametrize(
+    ("label", "value", "message"),
+    [("Visibility", 1.0, "Direct light is gentlest"), ("How strongly", 0.0, "No scheme")],
+)
+def test_comparison_page_admits_defeat(label: str, value: float, message: str) -> None:
+    app = _open_app().sidebar.radio[0].set_value(COMPARISON).run()
+    next(s for s in app.sidebar.slider if label in s.label).set_value(value).run()
+
+    assert not app.exception
+    assert message in app.warning[0].value
 
 
 @pytest.mark.parametrize(

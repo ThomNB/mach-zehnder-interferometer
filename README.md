@@ -1,7 +1,8 @@
 # Quantum Counterfactuality Lab
 
 A numerical laboratory for **interaction-free measurement**: detecting an
-absorbing object with a photon that the object did not absorb.
+absorbing object with a photon that the object did not absorb, and finding out when
+that is really gentler than ordinary light.
 
 ![A photon passes both arms of the interferometer, is not absorbed, and clicks detector D0, which reveals the object](docs/images/pygame-lab.gif)
 
@@ -9,7 +10,35 @@ With the lower arm empty, interference keeps detector `D0` dark. An absorber in
 that arm destroys the interference, so a `D0` click reveals the object even
 though the photon was not absorbed. This is the Elitzur–Vaidman experiment.
 
-## Results
+## The answer
+
+How many photons does an object absorb before we are 99% sure that it is there? For an
+opaque object and an illustrative, imperfect apparatus:
+
+| Scheme | Photons absorbed | Photons sent | Found unharmed |
+|---|---:|---:|---:|
+| Direct light | 5.00 | 5.0 | 0% |
+| Single-pass interferometer | 2.93 | 29.4 | 17% |
+| Quantum Zeno | 0.48 | 10.1 | 65% |
+
+![Left: photons absorbed against the allowed error for three schemes. Right: photons sent](results/figures/compare_certainty.png)
+
+The Zeno scheme does not always win. It loses to a single pass when the optics lose
+more than about 40 to 55% of the light per pass, and to direct light when each pass
+destroys more than about 40 to 70% of the fringe visibility.
+
+![Maps of how much gentler the Zeno scheme is than direct light and a single pass, over loss and dephasing](results/figures/compare_map.png)
+
+For semi-transparent objects the advantage depends on how much more the object absorbs
+than the optics lose. At twice the loss it is only a factor of 1.25; at twenty times
+the loss it is at least 3.
+
+![Left: dose against object absorption. Right: gains for three loss levels falling on one curve](results/figures/compare_transparency.png)
+
+Every scheme uses its own best settings and stops as early as statistics allow. The
+method is described in the [Phase 5 notes](docs/phase-5-comparison-design.md).
+
+## How we got there
 
 ### One photon finds the object 25% of the time
 
@@ -109,7 +138,7 @@ animate single photons, and run up to 1,000,000 at once.
 quantum-mzi-pygame
 ```
 
-**Browser laboratory** (Streamlit), including imperfect equipment and the Zeno scheme:
+**Browser laboratory** (Streamlit), with all experiments and the comparison:
 
 ```bash
 streamlit run app.py
@@ -146,6 +175,14 @@ find_best_beam_splitters(noise=noise, minimum_likelihood_ratio=10).beam_splitter
 # 159
 ```
 
+```python
+from quantum_counterfactuality import compare_schemes
+
+noise = NoiseModel(0.01, 0.05, 0.05, 0.7, 1e-4)
+{name: scheme.dose_per_decade for name, scheme in compare_schemes(noise=noise).items()}
+# direct 2.11, single_pass 1.10, zeno 0.22: photons absorbed per factor of 10 in certainty
+```
+
 **Reproduce the figures and tables, and run the tests:**
 
 ```bash
@@ -153,6 +190,7 @@ python3 scripts/run_phase_1_analysis.py
 python3 scripts/run_phase_2_analysis.py
 python3 scripts/run_phase_3_analysis.py
 python3 scripts/run_phase_4_analysis.py
+python3 scripts/run_phase_5_analysis.py
 python3 -m pytest -q
 ```
 
@@ -199,7 +237,8 @@ Design notes: [Phase 1](docs/phase-1-mach-zehnder-design.md) ·
 [Phase 1.5](docs/phase-1.5-pygame-visualization-design.md) ·
 [Phase 2](docs/phase-2-elitzur-vaidman-design.md) ·
 [Phase 3](docs/phase-3-realistic-noise-design.md) ·
-[Phase 4](docs/phase-4-quantum-zeno-design.md)
+[Phase 4](docs/phase-4-quantum-zeno-design.md) ·
+[Phase 5](docs/phase-5-comparison-design.md)
 
 ## Roadmap
 
@@ -208,9 +247,9 @@ Design notes: [Phase 1](docs/phase-1-mach-zehnder-design.md) ·
 - [x] Phase 2: ideal Elitzur–Vaidman interaction-free measurement
 - [x] Phase 3: loss, dephasing, detector efficiency, dark counts, and faint objects
 - [x] Phase 4: quantum Zeno interrogation and its optimal number of passes
-- [ ] Phase 5: when does the Zeno scheme beat Elitzur–Vaidman under real imperfections?
+- [x] Phase 5: which scheme is gentlest at equal certainty, and when
 
-Still idealized: exactly one photon per window, noise statistics that do not drift,
-and an object that announces every absorption.
+Still idealized: exactly one photon per window and noise statistics that do not drift.
+Phases 2 to 4 assume an object that announces every absorption; Phase 5 does not.
 
 AI tools assist with coding, testing, and documentation.

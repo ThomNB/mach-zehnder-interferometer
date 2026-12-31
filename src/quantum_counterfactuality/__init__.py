@@ -1,5 +1,9 @@
 """Quantum Counterfactuality Lab public package."""
 
+from quantum_counterfactuality.analysis.comparison import (
+    compare_schemes,
+    find_gentlest,
+)
 from quantum_counterfactuality.analysis.interaction_free import (
     InteractionFreeAssessment,
     assess_interaction_free_measurement,
@@ -52,6 +56,7 @@ from quantum_counterfactuality.simulation.noisy_trials import (
     NoisyMonteCarloResult,
     run_noisy_trials,
 )
+from quantum_counterfactuality.simulation.sequential import run_sequential_test
 from quantum_counterfactuality.simulation.zeno_trials import run_zeno_trials
 
 __all__ = [
@@ -71,8 +76,10 @@ __all__ = [
     "assess_noisy_measurement",
     "assess_zeno",
     "beam_splitter",
+    "compare_schemes",
     "dark_port_reflectivity",
     "find_best_beam_splitters",
+    "find_gentlest",
     "lower_path_state",
     "phase_shifter",
     "recalibrated_reflectivity",
@@ -80,6 +87,7 @@ __all__ = [
     "run_ev_trials",
     "run_noisy_trials",
     "run_repeated_interrogation",
+    "run_sequential_test",
     "run_single_trial",
     "run_trials",
     "run_zeno_trials",
