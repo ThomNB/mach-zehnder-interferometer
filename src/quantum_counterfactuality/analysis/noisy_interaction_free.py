@@ -8,6 +8,7 @@ misleading: a detector that clicks at random still "finds" objects gently.
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from typing import Mapping
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -59,10 +60,6 @@ def assess_noisy_measurement(
     prior_object_probability: float = 0.5,
 ) -> NoisyAssessment:
     """Compare the object with an empty arm in the same imperfect apparatus."""
-    prior = validate_probability(
-        prior_object_probability,
-        name="prior_object_probability",
-    )
     present, empty = (
         simulate_noisy_interferometer(
             first_reflectivity,
@@ -72,6 +69,24 @@ def assess_noisy_measurement(
             noise=noise,
         ).outcome_probabilities
         for absorption in (object_absorption, 0.0)
+    )
+    return compare_outcomes(
+        present,
+        empty,
+        prior_object_probability=prior_object_probability,
+    )
+
+
+def compare_outcomes(
+    present: Mapping[str, float],
+    empty: Mapping[str, float],
+    *,
+    prior_object_probability: float = 0.5,
+) -> NoisyAssessment:
+    """Assess any scheme from its two five-outcome distributions."""
+    prior = validate_probability(
+        prior_object_probability,
+        name="prior_object_probability",
     )
     success, absorbed, false_positive = present["D0"], present["ABSORBED"], empty["D0"]
     conclusive = success + absorbed
@@ -189,7 +204,7 @@ def scan_noisy_reflectivity(
 ) -> NoisyScan:
     """Vary ``R1`` while ``R2`` keeps the empty arm as dark as loss allows."""
     values = finite_vector(first_reflectivities, name="first_reflectivities")
-    return _collect(
+    return collect_scan(
         values,
         [
             assess_noisy_measurement(
@@ -219,7 +234,7 @@ def scan_object_absorption(
         upper_loss=noise.upper_loss,
         lower_loss=noise.lower_loss,
     )
-    return _collect(
+    return collect_scan(
         values,
         [
             assess_noisy_measurement(
@@ -273,10 +288,11 @@ def map_evidence(
     )
 
 
-def _collect(
+def collect_scan(
     values: NDArray[np.float64],
     assessments: list[NoisyAssessment],
 ) -> NoisyScan:
+    """Arrange one assessment per scanned value into read-only curves."""
     return NoisyScan(
         values=values,
         success=[item.success_probability for item in assessments],

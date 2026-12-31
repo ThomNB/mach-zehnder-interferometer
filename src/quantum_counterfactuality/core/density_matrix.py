@@ -91,10 +91,49 @@ def apply_channel(
     because they would silently create or destroy probability.
     """
     matrix = validate_density_matrix(density, atol=atol)
+    kraus = _complete_operators(operators, atol=atol)
+    return sum(item @ matrix @ item.conj().T for item in kraus)
+
+
+def channel_matrix(
+    operators: Sequence[ArrayLike],
+    *,
+    atol: float = DEFAULT_ATOL,
+) -> NDArray[np.complex128]:
+    """Return the matrix that applies a channel to a flattened density matrix.
+
+    Channels then compose by matrix multiplication, so repeating one ``n`` times
+    is a matrix power that costs ``log(n)`` steps instead of ``n``.
+    """
+    return sum(
+        np.kron(item, item.conj())
+        for item in _complete_operators(operators, atol=atol)
+    )
+
+
+def apply_channel_matrix(
+    density: ArrayLike,
+    matrix: ArrayLike,
+    *,
+    atol: float = DEFAULT_ATOL,
+) -> NDArray[np.complex128]:
+    """Apply a composed channel and check that the result is still physical."""
+    flat = validate_density_matrix(density, atol=atol).reshape(-1)
+    result = (np.asarray(matrix, dtype=np.complex128) @ flat).reshape(
+        DIMENSION, DIMENSION
+    )
+    return validate_density_matrix(result, atol=atol)
+
+
+def _complete_operators(
+    operators: Sequence[ArrayLike],
+    *,
+    atol: float,
+) -> list[NDArray[np.complex128]]:
     kraus = [np.asarray(operator, dtype=np.complex128) for operator in operators]
     if not kraus or any(item.shape != (DIMENSION, DIMENSION) for item in kraus):
         raise ValueError(f"operators must be {DIMENSION}x{DIMENSION} matrices.")
     completeness = sum(item.conj().T @ item for item in kraus)
     if not np.allclose(completeness, np.eye(DIMENSION), rtol=0.0, atol=atol):
         raise ValueError("operators must satisfy sum_k K_k^dagger K_k = I.")
-    return sum(item @ matrix @ item.conj().T for item in kraus)
+    return kraus
