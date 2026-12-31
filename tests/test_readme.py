@@ -11,7 +11,9 @@ from quantum_counterfactuality import (
     NoiseModel,
     assess_interaction_free_measurement,
     assess_noisy_measurement,
+    assess_zeno,
     dark_port_reflectivity,
+    find_best_beam_splitters,
 )
 
 README = Path("README.md")
@@ -80,3 +82,33 @@ def test_documented_noise_figures_match_the_engine() -> None:
     assert f"multiplies the odds by {bench.likelihood_ratio:.1f}." in text
     assert f"only {bench.posterior_object_probability:.0%} likely" in text
     assert f"# {example.likelihood_ratio:.1f}: how much" in text
+
+
+def test_documented_zeno_figures_match_the_engine() -> None:
+    text = " ".join(README.read_text("utf-8").split())
+    best = find_best_beam_splitters(
+        noise=NoiseModel(upper_loss=0.01, lower_loss=0.01),
+        minimum_likelihood_ratio=10,
+    )
+    bench = NoiseModel(0.01, 0.05, 0.05, 0.7, 1e-4)
+    two, five, many = (assess_zeno(count, noise=bench) for count in (2, 5, 32))
+
+    assert f"that is {best.beam_splitters} beam splitters" in text
+    assert f"and {best.assessment.efficiency:.1%} efficiency" in text
+    assert f"from {two.efficiency:.0%} to {five.efficiency:.0%} at" in text
+    assert f"reaches {many.efficiency:.0%}, but" in text
+    assert (
+        f"by {many.likelihood_ratio:.1f} instead of {two.likelihood_ratio:.1f}" in text
+    )
+
+
+def test_phase_four_table_matches_the_engine() -> None:
+    text = Path("docs/phase-4-quantum-zeno-design.md").read_text("utf-8")
+    bench = NoiseModel(0.01, 0.05, 0.05, 0.7, 1e-4)
+    rows = re.findall(r"^\| (\d+) \| ([\d.]+)% \| ([\d.]+) \|$", text, flags=re.M)
+    assert len(rows) == 7
+
+    for count, efficiency, odds in rows:
+        found = assess_zeno(int(count), noise=bench)
+        assert float(efficiency) == pytest.approx(100 * found.efficiency, abs=0.051)
+        assert float(odds) == pytest.approx(found.likelihood_ratio, abs=0.051)

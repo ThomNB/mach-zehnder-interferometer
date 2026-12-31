@@ -28,7 +28,7 @@ splitter trades success against the risk of absorption.
 
 *Efficiency* is the chance of finding the object without absorption when photons
 are sent until one is conclusive. It approaches 50% only as the number of photons
-diverges. Getting past that limit is what the quantum Zeno scheme is for.
+diverges. The quantum Zeno scheme below gets past that limit.
 
 ### A phase error turns proof into evidence
 
@@ -58,6 +58,34 @@ click multiplies the odds by 49.5. An object with a 1% prior is then only 33%
 likely to be there. Unequal loss can be tuned away with R2; lost visibility cannot.
 Derivations are in the [Phase 3 notes](docs/phase-3-realistic-noise-design.md).
 
+### Many weak looks beat the 50% limit
+
+Replace the two beam splitters by N weak ones. With an empty arm their small turns
+add up and move the photon to the other arm. An object in that arm interrupts every
+turn, so the photon stays where it started: the quantum Zeno effect. Without
+imperfections, the chance of finding the object unharmed approaches 100%.
+
+![Left: the photon leaves its arm when the other is empty and stays when an object is there. Right: ideal efficiency rising from 33 to 100 percent](results/figures/zeno_principle.png)
+
+Every pass also loses photons, so there is a best number of passes: about 1.59
+divided by the loss per pass. With 1% loss that is 159 beam splitters and 96.3%
+efficiency.
+
+![Left: efficiency against N for four losses, each with a peak. Right: the best N follows 1.59 over loss](results/figures/zeno_loss.png)
+
+### But the interferometer can mistake itself for an object
+
+Lost visibility disturbs the photon just as an object would, so an empty arm starts
+to click `D0` as well. More passes make this worse.
+
+![Left: false alarms growing with N. Right: evidence per click peaking near N = 3 and then fading](results/figures/zeno_evidence.png)
+
+For the illustrative apparatus above, with its optical noise in every pass, going
+from 2 to 5 beam splitters doubles the efficiency from 25% to 53% at almost no cost
+in evidence. At N = 32 the efficiency reaches 78%, but a click multiplies the odds
+only by 12.4 instead of 49.5. Details are in the
+[Phase 4 notes](docs/phase-4-quantum-zeno-design.md).
+
 ### The empty interferometer
 
 ![Complementary D0 and D1 fringes against phase](results/figures/mzi_phase_scan.png)
@@ -81,7 +109,7 @@ animate single photons, and run up to 1,000,000 at once.
 quantum-mzi-pygame
 ```
 
-**Browser laboratory** (Streamlit), including the imperfect apparatus:
+**Browser laboratory** (Streamlit), including imperfect equipment and the Zeno scheme:
 
 ```bash
 streamlit run app.py
@@ -110,12 +138,21 @@ assess_noisy_measurement(noise=noise).likelihood_ratio
 # 50.0: how much one D0 click multiplies the odds
 ```
 
+```python
+from quantum_counterfactuality import find_best_beam_splitters
+
+noise = NoiseModel(upper_loss=0.01, lower_loss=0.01)
+find_best_beam_splitters(noise=noise, minimum_likelihood_ratio=10).beam_splitters
+# 159
+```
+
 **Reproduce the figures and tables, and run the tests:**
 
 ```bash
 python3 scripts/run_phase_1_analysis.py
 python3 scripts/run_phase_2_analysis.py
 python3 scripts/run_phase_3_analysis.py
+python3 scripts/run_phase_4_analysis.py
 python3 -m pytest -q
 ```
 
@@ -149,8 +186,8 @@ order phase, dephasing, object, arm loss, second beam splitter, detectors.
 ```text
 src/quantum_counterfactuality/
 ├── core/            States, operators, density matrices, channels, validation
-├── experiments/     Deterministic ideal and imperfect interferometers
-├── analysis/        Efficiency, false alarms, evidence, parameter scans
+├── experiments/     Deterministic single-pass and Zeno interferometers
+├── analysis/        Efficiency, false alarms, evidence, optimal settings
 ├── simulation/      Seeded sampling and convergence statistics
 └── visualization/   Matplotlib and Pygame, drawing precomputed results only
 ```
@@ -161,7 +198,8 @@ probabilities themselves, and tests enforce that boundary.
 Design notes: [Phase 1](docs/phase-1-mach-zehnder-design.md) ·
 [Phase 1.5](docs/phase-1.5-pygame-visualization-design.md) ·
 [Phase 2](docs/phase-2-elitzur-vaidman-design.md) ·
-[Phase 3](docs/phase-3-realistic-noise-design.md)
+[Phase 3](docs/phase-3-realistic-noise-design.md) ·
+[Phase 4](docs/phase-4-quantum-zeno-design.md)
 
 ## Roadmap
 
@@ -169,7 +207,7 @@ Design notes: [Phase 1](docs/phase-1-mach-zehnder-design.md) ·
 - [x] Phase 1.5: interactive Pygame laboratory
 - [x] Phase 2: ideal Elitzur–Vaidman interaction-free measurement
 - [x] Phase 3: loss, dephasing, detector efficiency, dark counts, and faint objects
-- [ ] Phase 4: quantum Zeno interrogation and its optimal number of cycles
+- [x] Phase 4: quantum Zeno interrogation and its optimal number of passes
 - [ ] Phase 5: when does the Zeno scheme beat Elitzur–Vaidman under real imperfections?
 
 Still idealized: exactly one photon per window, noise statistics that do not drift,
