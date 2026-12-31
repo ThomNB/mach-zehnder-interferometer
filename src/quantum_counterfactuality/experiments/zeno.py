@@ -168,6 +168,21 @@ def trace_zeno(
     return ZenoHistory(count, upper, lower, lost + absorbed)
 
 
+def optics_matrix(
+    object_absorption: float,
+    noise: NoiseModel,
+    phase: float = 0.0,
+) -> NDArray[np.complex128]:
+    """Return everything between two beam splitters as one channel matrix."""
+    absorption = validate_probability(object_absorption, name="object_absorption")
+    return (
+        channel_matrix(arm_loss_channel(noise.upper_loss, noise.lower_loss))
+        @ channel_matrix(absorber_channel(absorption))
+        @ channel_matrix(dephasing_channel(noise.dephasing))
+        @ channel_matrix([embed_path_operator(phase_shifter(validate_phase(phase)))])
+    )
+
+
 def _pass_matrices(
     count: int,
     phase: float,
@@ -175,16 +190,7 @@ def _pass_matrices(
     noise: NoiseModel,
 ) -> tuple[NDArray[np.complex128], NDArray[np.complex128]]:
     """Return the first beam splitter and one complete pass after it."""
-    absorption = validate_probability(object_absorption, name="object_absorption")
     splitter = channel_matrix(
         [embed_path_operator(beam_splitter(zeno_reflectivity(count)))]
     )
-    one_pass = splitter
-    for channel in (
-        arm_loss_channel(noise.upper_loss, noise.lower_loss),
-        absorber_channel(absorption),
-        dephasing_channel(noise.dephasing),
-        [embed_path_operator(phase_shifter(validate_phase(phase)))],
-    ):
-        one_pass = one_pass @ channel_matrix(channel)
-    return splitter, one_pass
+    return splitter, splitter @ optics_matrix(object_absorption, noise, phase)

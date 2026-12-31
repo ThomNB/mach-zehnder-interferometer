@@ -1,5 +1,12 @@
 """Figures of merit derived from completed deterministic experiments."""
 
+from quantum_counterfactuality.analysis.comparison import (
+    SchemeMap,
+    SchemeOptimum,
+    compare_schemes,
+    find_gentlest,
+    map_schemes,
+)
 from quantum_counterfactuality.analysis.interaction_free import (
     InteractionFreeAssessment,
     PhaseErrorScan,
@@ -36,15 +43,20 @@ __all__ = [
     "NoisyScan",
     "PhaseErrorScan",
     "ReflectivityScan",
+    "SchemeMap",
+    "SchemeOptimum",
     "ZenoOptimum",
     "assess_interaction_free_measurement",
     "assess_noisy_measurement",
     "assess_zeno",
+    "compare_schemes",
     "dark_port_reflectivity",
     "estimate_best_beam_splitters",
     "estimate_best_efficiency",
     "find_best_beam_splitters",
+    "find_gentlest",
     "map_evidence",
+    "map_schemes",
     "most_informative_reflectivity",
     "recalibrated_reflectivity",
     "scan_beam_splitters",
