@@ -23,6 +23,10 @@ from quantum_counterfactuality.simulation.noisy_trials import (
     run_noisy_interrogation,
     run_noisy_trials,
 )
+from quantum_counterfactuality.simulation.zeno_trials import (
+    ZenoMonteCarloResult,
+    run_zeno_trials,
+)
 
 __all__ = [
     "ConvergenceStudy",
@@ -32,6 +36,7 @@ __all__ = [
     "NoisyMonteCarloResult",
     "OutcomeLabel",
     "RepeatedInterrogationResult",
+    "ZenoMonteCarloResult",
     "run_convergence_study",
     "run_ev_single_trial",
     "run_ev_trials",
@@ -40,5 +45,6 @@ __all__ = [
     "run_repeated_interrogation",
     "run_single_trial",
     "run_trials",
+    "run_zeno_trials",
 ]
 

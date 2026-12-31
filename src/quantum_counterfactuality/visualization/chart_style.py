@@ -15,6 +15,8 @@ AXIS: Final = "#c2c2c2"
 BLUE: Final = "#257de0"
 ORANGE: Final = "#f47230"
 AQUA: Final = "#00b894"
+YELLOW: Final = "#f2a600"
+SERIES: Final = (BLUE, ORANGE, AQUA, YELLOW)
 BLUE_RAMP: Final = LinearSegmentedColormap.from_list(
     "blue_ramp",
     ("#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"),

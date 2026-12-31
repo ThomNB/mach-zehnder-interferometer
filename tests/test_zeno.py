@@ -176,7 +176,9 @@ def test_loss_with_an_object_matches_the_geometric_series() -> None:
 
 @pytest.mark.parametrize("loss", [0.002, 0.01, 0.05])
 def test_loss_creates_an_optimal_number_near_the_estimate(loss: float) -> None:
-    best = find_best_beam_splitters(noise=equal_loss(loss))
+    best = find_best_beam_splitters(
+        noise=equal_loss(loss), minimum_likelihood_ratio=10.0
+    )
 
     assert best.beam_splitters == pytest.approx(
         estimate_best_beam_splitters(loss), rel=0.02
@@ -187,24 +189,39 @@ def test_loss_creates_an_optimal_number_near_the_estimate(loss: float) -> None:
     assert not best.at_search_limit
 
 
-def test_optimum_search_agrees_with_checking_every_number() -> None:
-    noise = equal_loss(0.03, dephasing=0.01, dark_count_probability=1e-3)
-    counts = np.arange(2, 301)
+@pytest.mark.parametrize("demanded", [5.0, 20.0, 45.0, 54.0])
+def test_optimum_search_agrees_with_checking_every_number(demanded: float) -> None:
+    noise = equal_loss(
+        0.05, dephasing=0.01, detector_efficiency=0.7, dark_count_probability=1e-4
+    )
+    counts = np.arange(2, 401)
     scan = scan_beam_splitters(counts, noise=noise)
+    allowed = scan.likelihood_ratio >= demanded
 
-    free = find_best_beam_splitters(noise=noise, maximum=300)
-    allowed = scan.likelihood_ratio >= 20.0
-    bound = find_best_beam_splitters(
-        noise=noise, maximum=300, minimum_likelihood_ratio=20.0
+    best = find_best_beam_splitters(
+        noise=noise, maximum=400, minimum_likelihood_ratio=demanded
     )
 
-    assert free.beam_splitters == counts[scan.efficiency.argmax()]
-    assert bound.beam_splitters == counts[allowed][scan.efficiency[allowed].argmax()]
-    assert bound.beam_splitters < free.beam_splitters
+    assert best.beam_splitters == counts[allowed][scan.efficiency[allowed].argmax()]
+
+
+def test_efficiency_without_evidence_is_a_trap() -> None:
+    """Once every photon is lost, random clicks look perfectly gentle."""
+    noise = equal_loss(0.05, dark_count_probability=1e-4)
+
+    trap = find_best_beam_splitters(noise=noise, minimum_likelihood_ratio=0.0)
+    honest = find_best_beam_splitters(noise=noise, minimum_likelihood_ratio=10.0)
+
+    assert trap.assessment.efficiency > 0.99
+    assert trap.assessment.likelihood_ratio == pytest.approx(1.0, abs=1e-3)
+    assert honest.beam_splitters < 40
+    assert honest.assessment.efficiency < 0.85
 
 
 def test_search_reports_its_limit_and_impossible_demands() -> None:
-    assert find_best_beam_splitters(maximum=50).at_search_limit
+    ideal = find_best_beam_splitters(maximum=50, minimum_likelihood_ratio=10.0)
+
+    assert ideal.beam_splitters == 50 and ideal.at_search_limit
     assert (
         find_best_beam_splitters(
             noise=NoiseModel(dephasing=0.5), minimum_likelihood_ratio=1e6

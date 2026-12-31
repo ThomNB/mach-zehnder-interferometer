@@ -90,16 +90,21 @@ def scan_beam_splitters(
 
 def find_best_beam_splitters(
     *,
+    minimum_likelihood_ratio: float,
     object_absorption: float = 1.0,
     noise: NoiseModel = NoiseModel(),
-    minimum_likelihood_ratio: float = 0.0,
     maximum: int = 10_000,
 ) -> ZenoOptimum | None:
-    """Return the most efficient number of beam splitters up to ``maximum``.
+    """Return the most efficient trustworthy number of beam splitters.
 
-    ``minimum_likelihood_ratio`` demands that a click still means something.
-    Settings below it are excluded, and ``None`` means that none qualifies.
-    The search assumes one efficiency peak, which it brackets on a coarse grid.
+    ``minimum_likelihood_ratio`` is how much one click must multiply the odds. It
+    has no default because efficiency alone is the wrong target: after enough
+    lossy passes no photon is left, ``D0`` only shows dark counts, and since those
+    never touch the object the efficiency climbs to 100% while a click means
+    nothing. ``None`` is returned when no setting is trustworthy enough.
+
+    A logarithmic grid up to ``maximum`` locates the peak, which is then refined
+    to a single whole number.
     """
     limit = validate_beam_splitters(maximum)
     cache: dict[int, NoisyAssessment] = {}

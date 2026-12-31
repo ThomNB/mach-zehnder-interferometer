@@ -16,6 +16,7 @@ from quantum_counterfactuality.analysis.noisy_interaction_free import (
     NoisyScan,
 )
 from quantum_counterfactuality.simulation.noisy_trials import NoisyMonteCarloResult
+from quantum_counterfactuality.simulation.zeno_trials import ZenoMonteCarloResult
 from quantum_counterfactuality.visualization.chart_style import (
     AQUA,
     BLUE,
@@ -196,8 +197,8 @@ def object_absorption_figure(
 
 
 def noisy_outcome_figure(
-    present: NoisyMonteCarloResult,
-    empty: NoisyMonteCarloResult,
+    present: NoisyMonteCarloResult | ZenoMonteCarloResult,
+    empty: NoisyMonteCarloResult | ZenoMonteCarloResult,
 ) -> Figure:
     """Compare simulated records with the object in place and with an empty arm."""
     figure, axes = plt.subplots(figsize=(7.2, 4.4))
