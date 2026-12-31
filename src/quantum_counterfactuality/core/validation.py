@@ -118,12 +118,14 @@ def validate_probabilities(
     *,
     labels: Sequence[str] = DETECTOR_LABELS,
     atol: float = DEFAULT_ATOL,
+    roundoff: float = PROBABILITY_ROUNDOFF,
 ) -> dict[str, float]:
     """Validate and clean a complete, mutually exclusive outcome mapping.
 
     ``atol`` only decides whether the input is acceptable: larger negativity,
     values above one, or non-conservation raise. It never erases a small but
-    genuine probability. Only values below ``PROBABILITY_ROUNDOFF`` become zero.
+    genuine probability. Only values below ``roundoff`` become zero; its default
+    suits probabilities obtained by squaring amplitudes.
     """
     tolerance = validate_atol(atol)
     if set(probabilities) != set(labels):
@@ -143,7 +145,7 @@ def validate_probabilities(
                 f"Probability for {label}={value} lies outside [0, 1] "
                 f"beyond atol={tolerance}."
             )
-        cleaned[label] = 0.0 if value < PROBABILITY_ROUNDOFF else min(1.0, value)
+        cleaned[label] = 0.0 if value < roundoff else min(1.0, value)
 
     total = sum(cleaned.values())
     if not np.isclose(total, 1.0, rtol=0.0, atol=tolerance):
