@@ -10,7 +10,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import app as app_module
-from app import ELITZUR_VAIDMAN, main, state_rows
+from app import ELITZUR_VAIDMAN, IMPERFECT, main, state_rows
 
 
 def test_state_rows_expose_complex_amplitudes_and_probabilities() -> None:
@@ -78,10 +78,25 @@ def test_phase_error_withdraws_the_claim_of_proof() -> None:
     assert _metrics(app)["D0 false-alarm rate"] == "0.250%"
 
 
+def test_imperfect_page_reports_evidence_next_to_efficiency() -> None:
+    app = _open_app().sidebar.radio[0].set_value(IMPERFECT).run()
+
+    assert not app.exception
+    assert _metrics(app) == {
+        "Efficiency": "24.95%",
+        "D0 false-alarm rate": "0.336%",
+        "Odds multiplier per D0 click": "×49.5",
+        "Confidence after a D0 click": "98.02%",
+    }
+
+
+@pytest.mark.parametrize(
+    ("page", "key"), [(ELITZUR_VAIDMAN, "ev_r1"), (IMPERFECT, "noisy_r1")]
+)
 @pytest.mark.parametrize("r1", [0.0, 1.0])
-def test_extreme_reflectivities_render(r1: float) -> None:
-    app = _open_elitzur_vaidman()
-    app.sidebar.slider(key="ev_r1").set_value(r1).run()
+def test_extreme_reflectivities_render(page: str, key: str, r1: float) -> None:
+    app = _open_app().sidebar.radio[0].set_value(page).run()
+    app.sidebar.slider(key=key).set_value(r1).run()
 
     assert not app.exception
 
