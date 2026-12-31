@@ -17,6 +17,7 @@ from quantum_counterfactuality.experiments.elitzur_vaidman import (
     simulate_elitzur_vaidman,
 )
 from quantum_counterfactuality.simulation.monte_carlo import resolve_rng
+from quantum_counterfactuality.simulation.statistics import interrogate, sample_outcomes
 
 OutcomeLabel: TypeAlias = Literal["D0", "D1", "ABSORBED"]
 
@@ -110,12 +111,16 @@ def run_ev_trials(
     """Send ``n_trials`` independent photons at a (replaced) absorber."""
     trials = validate_trial_count(n_trials)
     generator = resolve_rng(rng, seed)
-    vector = _outcome_vector(first_reflectivity, second_reflectivity, phase)
-    sampled = generator.multinomial(trials, vector)
-
-    counts = dict(zip(OUTCOME_LABELS, sampled.tolist(), strict=True))
-    theory = dict(zip(OUTCOME_LABELS, vector, strict=True))
-    observed = {label: counts[label] / trials for label in OUTCOME_LABELS}
+    statistics = sample_outcomes(
+        simulate_elitzur_vaidman(
+            first_reflectivity,
+            second_reflectivity,
+            phase,
+        ).outcome_probabilities,
+        trials,
+        generator,
+    )
+    counts = statistics["counts"]
     conclusive = counts["D0"] + counts["ABSORBED"]
     efficiency = counts["D0"] / conclusive if conclusive else None
     return EVMonteCarloResult(
@@ -123,16 +128,7 @@ def run_ev_trials(
         second_beam_splitter_reflectivity=float(second_reflectivity),
         phase=float(phase),
         n_trials=trials,
-        counts=counts,
-        observed_frequencies=observed,
-        theoretical_probabilities=theory,
-        absolute_errors={
-            label: abs(observed[label] - theory[label]) for label in OUTCOME_LABELS
-        },
-        standard_errors={
-            label: float(np.sqrt(theory[label] * (1.0 - theory[label]) / trials))
-            for label in OUTCOME_LABELS
-        },
+        **statistics,
         observed_efficiency=efficiency,
         efficiency_standard_error=(
             None
@@ -161,16 +157,17 @@ def run_repeated_interrogation(
     objects = validate_trial_count(n_objects)
     photon_limit = validate_trial_count(max_photons)
     generator = resolve_rng(rng, seed)
-    probabilities = _outcome_vector(first_reflectivity, second_reflectivity, phase)
-
-    pending, found, absorbed, photons = objects, 0, 0, 0
-    for _ in range(photon_limit):
-        photons += pending
-        clicked, pending, lost = generator.multinomial(pending, probabilities).tolist()
-        found += clicked
-        absorbed += lost
-        if pending == 0:
-            break
+    click, inconclusive, loss = _outcome_vector(
+        first_reflectivity,
+        second_reflectivity,
+        phase,
+    )
+    found, absorbed, unresolved, photons = interrogate(
+        objects,
+        photon_limit,
+        (click, loss, inconclusive),
+        generator,
+    )
     return RepeatedInterrogationResult(
         first_beam_splitter_reflectivity=float(first_reflectivity),
         second_beam_splitter_reflectivity=float(second_reflectivity),
@@ -179,7 +176,7 @@ def run_repeated_interrogation(
         max_photons=photon_limit,
         found_without_absorption=found,
         absorbed=absorbed,
-        unresolved=pending,
+        unresolved=unresolved,
         photons_sent=photons,
     )
 
