@@ -8,9 +8,9 @@ is imperfect?
 
 Phase 4 replaces the two beam splitters by $`N`$ weak ones, reuses the density-matrix
 engine and noise model of Phase 3, and searches for the best $`N`$. It keeps the
-turning angle at its ideal value. Whether another angle would tolerate noise
-better is not studied. The comparison of both schemes at equal confidence belongs
-to Phase 5, and the Pygame laboratory still shows a single pass.
+turning angle at its ideal value. [Phase 5](phase-5-comparison-design.md) shows that
+turning less is better with noise, and compares all schemes at equal certainty. The
+Pygame laboratory still shows a single pass.
 
 ## 2. Scheme
 
@@ -47,7 +47,8 @@ of 50% at $`N=4`$.
 gently. Many passes can: an object that absorbs 10% per pass is found with 91%
 efficiency at $`N=1000`$. This agrees with Mitchison and Massar, who proved that a
 fully transparent object can always be told from a partly transparent one with
-vanishing absorption.
+vanishing absorption. Phase 5 adds the fair comparison: direct light may also cross a
+faint object many times, which narrows the gap when the optics are lossy.
 
 ## 4. Loss creates an optimal number of passes
 
