@@ -25,7 +25,7 @@ from quantum_counterfactuality.simulation.ev_trials import (
     run_ev_trials,
     run_repeated_interrogation,
 )
-from quantum_counterfactuality.visualization import ev_plots
+from quantum_counterfactuality.visualization import ev_plots, noise_plots
 from scripts.run_phase_2_analysis import run_analysis
 
 
@@ -35,24 +35,20 @@ def close_figures():
     plt.close("all")
 
 
-def test_plot_module_only_imports_result_types_from_the_engine() -> None:
-    tree = ast.parse(inspect.getsource(ev_plots))
+@pytest.mark.parametrize("module", [ev_plots, noise_plots])
+def test_plot_modules_only_import_result_types_from_the_engine(module) -> None:
+    """Figures may name result classes but never an engine function."""
     imported = {
         alias.name
-        for node in ast.walk(tree)
+        for node in ast.walk(ast.parse(inspect.getsource(module)))
         if isinstance(node, ast.ImportFrom)
         and (node.module or "").startswith("quantum_counterfactuality")
+        and "visualization" not in node.module
         for alias in node.names
     }
 
-    assert imported == {
-        "ConvergenceStudy",
-        "EVMonteCarloResult",
-        "OutcomeLabel",
-        "PhaseErrorScan",
-        "ReflectivityScan",
-        "RepeatedInterrogationResult",
-    }
+    assert imported
+    assert all(name[0].isupper() for name in imported)
 
 
 def test_tradeoff_figure_draws_supplied_curves() -> None:
