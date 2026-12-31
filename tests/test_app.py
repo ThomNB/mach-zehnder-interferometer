@@ -10,7 +10,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import app as app_module
-from app import ELITZUR_VAIDMAN, IMPERFECT, main, state_rows
+from app import ELITZUR_VAIDMAN, IMPERFECT, ZENO, main, state_rows
 
 
 def test_state_rows_expose_complex_amplitudes_and_probabilities() -> None:
@@ -88,6 +88,30 @@ def test_imperfect_page_reports_evidence_next_to_efficiency() -> None:
         "Odds multiplier per D0 click": "×49.5",
         "Confidence after a D0 click": "98.02%",
     }
+
+
+def test_zeno_page_reports_the_optimum_with_its_evidence() -> None:
+    app = _open_app().sidebar.radio[0].set_value(ZENO).run()
+
+    assert not app.exception
+    assert _metrics(app)["Efficiency"] == "83.44%"
+    assert "best choice is N =" in app.info[0].value
+
+
+def test_zeno_page_admits_when_no_setting_is_trustworthy() -> None:
+    app = _open_app().sidebar.radio[0].set_value(ZENO).run()
+    next(s for s in app.sidebar.slider if "Visibility" in s.label).set_value(0.3).run()
+
+    assert not app.exception
+    assert "No N makes" in app.warning[0].value
+
+
+@pytest.mark.parametrize("count", [2, 500])
+def test_zeno_page_handles_its_range(count: int) -> None:
+    app = _open_app().sidebar.radio[0].set_value(ZENO).run()
+    app.sidebar.slider(key="zeno_n").set_value(count).run()
+
+    assert not app.exception
 
 
 @pytest.mark.parametrize(

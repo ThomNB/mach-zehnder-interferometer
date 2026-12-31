@@ -18,6 +18,13 @@ from quantum_counterfactuality.experiments.noisy_interferometer import (
     NoisyInterferometerResult,
     simulate_noisy_interferometer,
 )
+from quantum_counterfactuality.experiments.zeno import (
+    ZenoHistory,
+    ZenoResult,
+    simulate_zeno,
+    trace_zeno,
+    zeno_reflectivity,
+)
 
 __all__ = [
     "NOISY_OUTCOME_LABELS",
@@ -27,10 +34,15 @@ __all__ = [
     "NoiseModel",
     "NoisyInterferometerResult",
     "PhaseScanResult",
+    "ZenoHistory",
+    "ZenoResult",
     "scan_phases",
     "simulate_elitzur_vaidman",
     "simulate_mach_zehnder",
     "simulate_noisy_interferometer",
+    "simulate_zeno",
     "theoretical_probabilities",
+    "trace_zeno",
+    "zeno_reflectivity",
 ]
 

@@ -1,0 +1,15 @@
+{
+  "seed": 20270101,
+  "photons_per_setting": 1000000,
+  "bench_per_pass": {
+    "dephasing": 0.01,
+    "upper_loss": 0.05,
+    "lower_loss": 0.05,
+    "detector_efficiency": 0.7,
+    "dark_count_probability": 0.0001
+  },
+  "trustworthy_odds": 10.0,
+  "python": "3.13.18",
+  "numpy": "2.6.0",
+  "matplotlib": "3.11.2"
+}

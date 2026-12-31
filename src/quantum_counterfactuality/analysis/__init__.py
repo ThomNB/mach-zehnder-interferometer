@@ -20,6 +20,14 @@ from quantum_counterfactuality.analysis.noisy_interaction_free import (
     scan_noisy_reflectivity,
     scan_object_absorption,
 )
+from quantum_counterfactuality.analysis.zeno import (
+    ZenoOptimum,
+    assess_zeno,
+    estimate_best_beam_splitters,
+    estimate_best_efficiency,
+    find_best_beam_splitters,
+    scan_beam_splitters,
+)
 
 __all__ = [
     "EvidenceMap",
@@ -28,12 +36,18 @@ __all__ = [
     "NoisyScan",
     "PhaseErrorScan",
     "ReflectivityScan",
+    "ZenoOptimum",
     "assess_interaction_free_measurement",
     "assess_noisy_measurement",
+    "assess_zeno",
     "dark_port_reflectivity",
+    "estimate_best_beam_splitters",
+    "estimate_best_efficiency",
+    "find_best_beam_splitters",
     "map_evidence",
     "most_informative_reflectivity",
     "recalibrated_reflectivity",
+    "scan_beam_splitters",
     "scan_dark_port_reflectivity",
     "scan_noisy_reflectivity",
     "scan_object_absorption",

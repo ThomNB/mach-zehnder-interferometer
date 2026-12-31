@@ -149,11 +149,11 @@ def simulate_noisy_interferometer(
         before_second_beam_splitter=density,
         output=output,
         photon_probabilities=photon,
-        outcome_probabilities=_recorded_outcomes(photon, noise),
+        outcome_probabilities=recorded_outcomes(photon, noise),
     )
 
 
-def _recorded_outcomes(
+def recorded_outcomes(
     photon: Mapping[str, float],
     noise: NoiseModel,
 ) -> dict[str, float]:

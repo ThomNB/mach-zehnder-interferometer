@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import csv
-import json
-import platform
 import sys
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from typing import Mapping, Sequence
+from typing import Mapping
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = PROJECT_ROOT / "src"
@@ -36,6 +33,7 @@ from quantum_counterfactuality.experiments.noisy_interferometer import (
     NOISY_OUTCOME_LABELS,
     NoiseModel,
 )
+from quantum_counterfactuality.reporting import write_csv, write_metadata
 from quantum_counterfactuality.simulation.noisy_trials import run_noisy_trials
 from quantum_counterfactuality.visualization.noise_plots import (
     calibration_figure,
@@ -174,8 +172,8 @@ def run_analysis(
         plt.close(figure)
 
     tables = (
-        _write_csv(_bench_rows(rng), root / "data/noise_bench.csv"),
-        _write_csv(
+        write_csv(_bench_rows(rng), root / "data/noise_bench.csv"),
+        write_csv(
             [
                 {
                     "dephasing": column,
@@ -188,28 +186,20 @@ def run_analysis(
             ],
             root / "data/noise_evidence_map.csv",
         ),
-        _write_csv(
+        write_csv(
             _scan_rows("detected", by_detection)
             + _scan_rows("dark_counts", by_dark_counts)
             + _scan_rows("object_absorption", by_reflectivity),
             root / "data/noise_scans.csv",
         ),
     )
-    metadata = root / "data/noise_run_metadata.json"
-    metadata.write_text(
-        json.dumps(
-            {
-                "seed": seed,
-                "photons_per_setting": PHOTONS_PER_SETTING,
-                "bench": asdict(BENCH),
-                "python": platform.python_version(),
-                "numpy": np.__version__,
-                "matplotlib": matplotlib.__version__,
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
+    metadata = write_metadata(
+        {
+            "seed": seed,
+            "photons_per_setting": PHOTONS_PER_SETTING,
+            "bench": asdict(BENCH),
+        },
+        root / "data/noise_run_metadata.json",
     )
     return Phase3Artifacts(tuple(figures), tables, metadata)
 
@@ -262,15 +252,6 @@ def _scan_rows(
         for label, scan in scans.items()
         for index, value in enumerate(scan.values)
     ]
-
-
-def _write_csv(rows: Sequence[Mapping[str, object]], path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
-    return path
 
 
 def main() -> None:

@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-import csv
-import json
-import platform
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Sequence
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SOURCE_ROOT = PROJECT_ROOT / "src"
@@ -29,6 +25,7 @@ from quantum_counterfactuality.analysis.interaction_free import (
 )
 from quantum_counterfactuality.core.validation import validate_seed
 from quantum_counterfactuality.experiments.elitzur_vaidman import OUTCOME_LABELS
+from quantum_counterfactuality.reporting import write_csv, write_metadata
 from quantum_counterfactuality.simulation.convergence import run_convergence_study
 from quantum_counterfactuality.simulation.ev_trials import (
     run_ev_trials,
@@ -156,38 +153,23 @@ def run_analysis(
         for label in OUTCOME_LABELS
     ]
     tables = (
-        _write_csv(tradeoff_rows, root / "data/ev_reflectivity_tradeoff.csv"),
-        _write_csv(phase_rows, root / "data/ev_phase_error.csv"),
-        _write_csv(convergence_rows, root / "data/ev_convergence.csv"),
+        write_csv(tradeoff_rows, root / "data/ev_reflectivity_tradeoff.csv"),
+        write_csv(phase_rows, root / "data/ev_phase_error.csv"),
+        write_csv(convergence_rows, root / "data/ev_convergence.csv"),
     )
     return Phase2Artifacts(
         figures=tuple(figures),
         tables=tables,
-        metadata=_write_metadata(validated_seed, root / "data/ev_run_metadata.json"),
+        metadata=write_metadata(
+            {
+                "seed": validated_seed,
+                "photons_per_setting": PHOTONS_PER_SETTING,
+                "objects_per_setting": OBJECTS_PER_SETTING,
+                "convergence_replicates": CONVERGENCE_REPLICATES,
+            },
+            root / "data/ev_run_metadata.json",
+        ),
     )
-
-
-def _write_csv(rows: Sequence[Mapping[str, object]], path: Path) -> Path:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
-    return path
-
-
-def _write_metadata(seed: int, path: Path) -> Path:
-    metadata = {
-        "seed": seed,
-        "photons_per_setting": PHOTONS_PER_SETTING,
-        "objects_per_setting": OBJECTS_PER_SETTING,
-        "convergence_replicates": CONVERGENCE_REPLICATES,
-        "python": platform.python_version(),
-        "numpy": np.__version__,
-        "matplotlib": matplotlib.__version__,
-    }
-    path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-    return path
 
 
 def main() -> None:

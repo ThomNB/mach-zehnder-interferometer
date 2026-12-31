@@ -21,8 +21,13 @@ from quantum_counterfactuality.analysis.interaction_free import (
     dark_port_reflectivity,
 )
 from quantum_counterfactuality.analysis.noisy_interaction_free import (
+    NoisyAssessment,
     assess_noisy_measurement,
     recalibrated_reflectivity,
+)
+from quantum_counterfactuality.analysis.zeno import (
+    assess_zeno,
+    find_best_beam_splitters,
 )
 from quantum_counterfactuality.core.states import upper_path_state
 from quantum_counterfactuality.core.validation import validate_state
@@ -32,9 +37,17 @@ from quantum_counterfactuality.experiments.mach_zehnder import (
     simulate_mach_zehnder,
 )
 from quantum_counterfactuality.experiments.noisy_interferometer import NoiseModel
+from quantum_counterfactuality.experiments.zeno import trace_zeno
 from quantum_counterfactuality.simulation.ev_trials import run_ev_trials
 from quantum_counterfactuality.simulation.monte_carlo import run_trials
-from quantum_counterfactuality.simulation.noisy_trials import run_noisy_trials
+from quantum_counterfactuality.simulation.noisy_trials import (
+    NoisyMonteCarloResult,
+    run_noisy_trials,
+)
+from quantum_counterfactuality.simulation.zeno_trials import (
+    ZenoMonteCarloResult,
+    run_zeno_trials,
+)
 from quantum_counterfactuality.visualization.ev_plots import (
     OUTCOME_NAMES,
     ev_outcome_figure,
@@ -47,11 +60,14 @@ from quantum_counterfactuality.visualization.probability_plots import (
     phase_scan_figure,
     probability_comparison_figure,
 )
+from quantum_counterfactuality.visualization.zeno_plots import zeno_history_figure
 
 PAGE_TITLE = "Quantum Counterfactuality Lab"
 MACH_ZEHNDER = "Mach–Zehnder interferometer"
 ELITZUR_VAIDMAN = "Elitzur–Vaidman interaction-free measurement"
 IMPERFECT = "Interaction-free measurement with imperfect equipment"
+ZENO = "Quantum Zeno interrogation"
+MAX_BEAM_SPLITTERS = 500
 DARK_COUNT_CHOICES = (0.0, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
 DEFAULT_SEED = 20_260_716
 MAX_PHOTONS = 100_000_000
@@ -87,15 +103,17 @@ def main() -> None:
     st.set_page_config(page_title=PAGE_TITLE, layout="wide")
     st.title(PAGE_TITLE)
     experiment = st.sidebar.radio(
-        "Experiment", (MACH_ZEHNDER, ELITZUR_VAIDMAN, IMPERFECT)
+        "Experiment", (MACH_ZEHNDER, ELITZUR_VAIDMAN, IMPERFECT, ZENO)
     )
     st.header(experiment)
     if experiment == MACH_ZEHNDER:
         _mach_zehnder_page()
     elif experiment == ELITZUR_VAIDMAN:
         _elitzur_vaidman_page()
-    else:
+    elif experiment == IMPERFECT:
         _imperfect_page()
+    else:
+        _zeno_page()
 
 
 def _reflectivity_slider(label: str, key: str) -> float:
@@ -231,13 +249,7 @@ def _elitzur_vaidman_page() -> None:
         value=0.0,
         step=0.01,
     )
-    prior = st.sidebar.slider(
-        "Prior probability that an object is there",
-        min_value=0.01,
-        max_value=0.99,
-        value=0.5,
-        step=0.01,
-    )
+    prior = _prior_slider()
     photon_count, seed = _photons_and_seed(10_000)
 
     assessment = assess_interaction_free_measurement(
@@ -322,21 +334,10 @@ def _imperfect_page() -> None:
         upper_loss=_probability_slider("Loss in the upper arm", 0.05, 0.95),
         lower_loss=_probability_slider("Loss in the lower arm", 0.05, 0.95),
         detector_efficiency=_probability_slider("Detector efficiency", 0.7),
-        dark_count_probability=st.sidebar.select_slider(
-            "Dark counts per photon window",
-            options=DARK_COUNT_CHOICES,
-            value=1e-4,
-            format_func=lambda value: f"{value:g}",
-        ),
+        dark_count_probability=_dark_count_slider(),
     )
     absorption = _probability_slider("How strongly the object absorbs", 1.0)
-    prior = st.sidebar.slider(
-        "Prior probability that an object is there",
-        min_value=0.01,
-        max_value=0.99,
-        value=0.5,
-        step=0.01,
-    )
+    prior = _prior_slider()
     recalibrate = st.sidebar.checkbox("Recalibrate R₂ for unequal loss", value=True)
     second_reflectivity = (
         recalibrated_reflectivity(
@@ -356,14 +357,7 @@ def _imperfect_page() -> None:
         noise=noise,
         prior_object_probability=prior,
     )
-    tiles = st.columns(4)
-    tiles[0].metric("Efficiency", _percent(found.efficiency))
-    tiles[1].metric("D0 false-alarm rate", f"{found.false_positive_probability:.3%}")
-    tiles[2].metric("Odds multiplier per D0 click", _odds(found.likelihood_ratio))
-    tiles[3].metric(
-        "Confidence after a D0 click",
-        _percent(found.posterior_object_probability),
-    )
+    _show_assessment(found)
 
     optics = {
         "first_reflectivity": first_reflectivity,
@@ -373,6 +367,128 @@ def _imperfect_page() -> None:
     }
     present = run_noisy_trials(photon_count, object_absorption=absorption, **optics)
     empty = run_noisy_trials(photon_count, object_absorption=0.0, **optics)
+    _show_records(present, empty)
+    st.caption(f"R₂ = {second_reflectivity:.4f}. Phase error is zero.")
+
+
+def _zeno_page() -> None:
+    st.markdown(
+        "Instead of one strong look, the photon takes many weak ones. With the "
+        "lower arm empty, small turns add up and it ends at **D1**. An object in "
+        "that arm interrupts them, so the photon stays put and ends at **D0**."
+    )
+    count = st.sidebar.slider(
+        "Number of beam splitters (N)",
+        min_value=2,
+        max_value=MAX_BEAM_SPLITTERS,
+        value=20,
+        key="zeno_n",
+    )
+    loss = st.sidebar.slider(
+        "Loss per pass, both arms",
+        min_value=0.0,
+        max_value=0.3,
+        value=0.01,
+        step=0.005,
+        format="%.3f",
+    )
+    noise = NoiseModel(
+        dephasing=st.sidebar.slider(
+            "Visibility lost per pass (γ)",
+            min_value=0.0,
+            max_value=0.3,
+            value=0.005,
+            step=0.005,
+            format="%.3f",
+        ),
+        upper_loss=loss,
+        lower_loss=loss,
+        detector_efficiency=_probability_slider("Detector efficiency", 0.7),
+        dark_count_probability=_dark_count_slider(),
+    )
+    absorption = _probability_slider("How strongly the object absorbs per pass", 1.0)
+    prior = _prior_slider()
+    demanded = st.sidebar.select_slider(
+        "Least odds multiplier you would trust",
+        options=(2, 5, 10, 20, 50, 100),
+        value=10,
+    )
+    photon_count, seed = _photons_and_seed(100_000)
+
+    _show_assessment(
+        assess_zeno(
+            count,
+            object_absorption=absorption,
+            noise=noise,
+            prior_object_probability=prior,
+        )
+    )
+    best = find_best_beam_splitters(
+        object_absorption=absorption,
+        noise=noise,
+        minimum_likelihood_ratio=demanded,
+        maximum=MAX_BEAM_SPLITTERS,
+    )
+    if best is None:
+        st.warning(f"No N makes one click worth ×{demanded} with this equipment.")
+    elif best.at_search_limit:
+        st.info(f"The best N is {MAX_BEAM_SPLITTERS} or more.")
+    else:
+        st.info(
+            f"If a click must multiply the odds by at least ×{demanded}, the best "
+            f"choice is N = {best.beam_splitters}: efficiency "
+            f"{_percent(best.assessment.efficiency)}, odds "
+            f"{_odds(best.assessment.likelihood_ratio)}."
+        )
+
+    st.pyplot(
+        zeno_history_figure(
+            trace_zeno(count, object_absorption=0.0, noise=noise),
+            trace_zeno(count, object_absorption=absorption, noise=noise),
+        ),
+        clear_figure=True,
+    )
+    settings = {"noise": noise, "seed": seed}
+    _show_records(
+        run_zeno_trials(photon_count, count, object_absorption=absorption, **settings),
+        run_zeno_trials(photon_count, count, object_absorption=0.0, **settings),
+    )
+
+
+def _dark_count_slider() -> float:
+    return st.sidebar.select_slider(
+        "Dark counts per photon window",
+        options=DARK_COUNT_CHOICES,
+        value=1e-4,
+        format_func=lambda value: f"{value:g}",
+    )
+
+
+def _prior_slider() -> float:
+    return st.sidebar.slider(
+        "Prior probability that an object is there",
+        min_value=0.01,
+        max_value=0.99,
+        value=0.5,
+        step=0.01,
+    )
+
+
+def _show_assessment(found: NoisyAssessment) -> None:
+    tiles = st.columns(4)
+    tiles[0].metric("Efficiency", _percent(found.efficiency))
+    tiles[1].metric("D0 false-alarm rate", f"{found.false_positive_probability:.3%}")
+    tiles[2].metric("Odds multiplier per D0 click", _odds(found.likelihood_ratio))
+    tiles[3].metric(
+        "Confidence after a D0 click",
+        _percent(found.posterior_object_probability),
+    )
+
+
+def _show_records(
+    present: NoisyMonteCarloResult | ZenoMonteCarloResult,
+    empty: NoisyMonteCarloResult | ZenoMonteCarloResult,
+) -> None:
     st.pyplot(noisy_outcome_figure(present, empty), clear_figure=True)
     st.dataframe(
         [
@@ -388,7 +504,6 @@ def _imperfect_page() -> None:
         hide_index=True,
         width="stretch",
     )
-    st.caption(f"R₂ = {second_reflectivity:.4f}. Phase error is zero.")
 
 
 def _odds(value: float | None) -> str:
