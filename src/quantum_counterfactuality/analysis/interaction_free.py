@@ -127,7 +127,7 @@ class ReflectivityScan:
 
     def __post_init__(self) -> None:
         """Defensively freeze all curves."""
-        _freeze_arrays(self)
+        freeze_arrays(self)
 
 
 @dataclass(frozen=True)
@@ -146,12 +146,12 @@ class PhaseErrorScan:
 
     def __post_init__(self) -> None:
         """Defensively freeze all curves."""
-        _freeze_arrays(self)
+        freeze_arrays(self)
 
 
 def scan_dark_port_reflectivity(first_reflectivities: ArrayLike) -> ReflectivityScan:
     """Assess every ``R1`` with the interferometer kept calibrated."""
-    values = _finite_vector(first_reflectivities, name="first_reflectivities")
+    values = finite_vector(first_reflectivities, name="first_reflectivities")
     rows = [
         assess_interaction_free_measurement(value, dark_port_reflectivity(value))
         for value in values.tolist()
@@ -161,8 +161,8 @@ def scan_dark_port_reflectivity(first_reflectivities: ArrayLike) -> Reflectivity
         success=[row.success_probability for row in rows],
         absorption=[row.absorption_probability for row in rows],
         inconclusive=[row.inconclusive_probability for row in rows],
-        efficiency=[_nan_if_none(row.efficiency) for row in rows],
-        expected_photons=[_nan_if_none(row.expected_photons) for row in rows],
+        efficiency=[nan_if_none(row.efficiency) for row in rows],
+        expected_photons=[nan_if_none(row.expected_photons) for row in rows],
     )
 
 
@@ -173,8 +173,8 @@ def scan_phase_error(
     priors: ArrayLike = (0.5,),
 ) -> PhaseErrorScan:
     """Track ``D0`` evidence as the phase drifts away from calibration."""
-    phase_values = _finite_vector(phases, name="phases")
-    prior_values = _finite_vector(priors, name="priors")
+    phase_values = finite_vector(phases, name="phases")
+    prior_values = finite_vector(priors, name="priors")
     second_reflectivity = dark_port_reflectivity(first_reflectivity)
     rows = [
         [
@@ -195,24 +195,27 @@ def scan_phase_error(
         false_positive=[item.false_positive_probability for item in rows[0]],
         priors=prior_values,
         posteriors=[
-            [_nan_if_none(item.posterior_object_probability) for item in row]
+            [nan_if_none(item.posterior_object_probability) for item in row]
             for row in rows
         ],
     )
 
 
-def _freeze_arrays(record: ReflectivityScan | PhaseErrorScan) -> None:
-    for field in fields(record):
+def freeze_arrays(record: object) -> None:
+    """Replace every non-scalar field of a frozen record by a read-only array."""
+    for field in fields(record):  # type: ignore[arg-type]
         value = getattr(record, field.name)
         if not isinstance(value, float):
             object.__setattr__(record, field.name, readonly_float(value))
 
 
-def _nan_if_none(value: float | None) -> float:
+def nan_if_none(value: float | None) -> float:
+    """Return ``nan`` for an undefined figure of merit."""
     return float("nan") if value is None else value
 
 
-def _finite_vector(values: ArrayLike, *, name: str) -> NDArray[np.float64]:
+def finite_vector(values: ArrayLike, *, name: str) -> NDArray[np.float64]:
+    """Return a non-empty finite one-dimensional array of real numbers."""
     raw = np.asarray(values)
     if raw.dtype.kind not in {"i", "u", "f"}:
         raise TypeError(f"{name} must contain real numbers, not booleans.")

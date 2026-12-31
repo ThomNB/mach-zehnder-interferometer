@@ -20,6 +20,10 @@ from quantum_counterfactuality.analysis.interaction_free import (
     assess_interaction_free_measurement,
     dark_port_reflectivity,
 )
+from quantum_counterfactuality.analysis.noisy_interaction_free import (
+    assess_noisy_measurement,
+    recalibrated_reflectivity,
+)
 from quantum_counterfactuality.core.states import upper_path_state
 from quantum_counterfactuality.core.validation import validate_state
 from quantum_counterfactuality.experiments.elitzur_vaidman import OUTCOME_LABELS
@@ -27,11 +31,17 @@ from quantum_counterfactuality.experiments.mach_zehnder import (
     scan_phases,
     simulate_mach_zehnder,
 )
+from quantum_counterfactuality.experiments.noisy_interferometer import NoiseModel
 from quantum_counterfactuality.simulation.ev_trials import run_ev_trials
 from quantum_counterfactuality.simulation.monte_carlo import run_trials
+from quantum_counterfactuality.simulation.noisy_trials import run_noisy_trials
 from quantum_counterfactuality.visualization.ev_plots import (
     OUTCOME_NAMES,
     ev_outcome_figure,
+)
+from quantum_counterfactuality.visualization.noise_plots import (
+    NOISY_OUTCOME_NAMES,
+    noisy_outcome_figure,
 )
 from quantum_counterfactuality.visualization.probability_plots import (
     phase_scan_figure,
@@ -41,6 +51,8 @@ from quantum_counterfactuality.visualization.probability_plots import (
 PAGE_TITLE = "Quantum Counterfactuality Lab"
 MACH_ZEHNDER = "Mach–Zehnder interferometer"
 ELITZUR_VAIDMAN = "Elitzur–Vaidman interaction-free measurement"
+IMPERFECT = "Interaction-free measurement with imperfect equipment"
+DARK_COUNT_CHOICES = (0.0, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
 DEFAULT_SEED = 20_260_716
 MAX_PHOTONS = 100_000_000
 
@@ -74,12 +86,16 @@ def main() -> None:
     """Render the selected experiment using the public package APIs."""
     st.set_page_config(page_title=PAGE_TITLE, layout="wide")
     st.title(PAGE_TITLE)
-    experiment = st.sidebar.radio("Experiment", (MACH_ZEHNDER, ELITZUR_VAIDMAN))
+    experiment = st.sidebar.radio(
+        "Experiment", (MACH_ZEHNDER, ELITZUR_VAIDMAN, IMPERFECT)
+    )
     st.header(experiment)
     if experiment == MACH_ZEHNDER:
         _mach_zehnder_page()
-    else:
+    elif experiment == ELITZUR_VAIDMAN:
         _elitzur_vaidman_page()
+    else:
+        _imperfect_page()
 
 
 def _reflectivity_slider(label: str, key: str) -> float:
@@ -279,6 +295,106 @@ def _elitzur_vaidman_page() -> None:
             f"{assessment.expected_photons:.2f} photons on average and finds the "
             f"object without absorption in {assessment.efficiency:.2%} of cases."
         )
+
+
+def _probability_slider(label: str, value: float, maximum: float = 1.0) -> float:
+    return st.sidebar.slider(
+        label,
+        min_value=0.0,
+        max_value=maximum,
+        value=value,
+        step=0.01,
+    )
+
+
+def _imperfect_page() -> None:
+    st.markdown(
+        "Real optics lose photons and blur the interference, and real detectors "
+        "miss photons and click by themselves. An empty arm can then click **D0** "
+        "too. *Efficiency* says how gently the object is found; the *odds "
+        "multiplier* says whether a click means anything."
+    )
+    first_reflectivity = _reflectivity_slider(
+        "First beam splitter reflectivity (R₁)", "noisy_r1"
+    )
+    noise = NoiseModel(
+        dephasing=_probability_slider("Lost fringe visibility (γ)", 0.01),
+        upper_loss=_probability_slider("Loss in the upper arm", 0.05, 0.95),
+        lower_loss=_probability_slider("Loss in the lower arm", 0.05, 0.95),
+        detector_efficiency=_probability_slider("Detector efficiency", 0.7),
+        dark_count_probability=st.sidebar.select_slider(
+            "Dark counts per photon window",
+            options=DARK_COUNT_CHOICES,
+            value=1e-4,
+            format_func=lambda value: f"{value:g}",
+        ),
+    )
+    absorption = _probability_slider("How strongly the object absorbs", 1.0)
+    prior = st.sidebar.slider(
+        "Prior probability that an object is there",
+        min_value=0.01,
+        max_value=0.99,
+        value=0.5,
+        step=0.01,
+    )
+    recalibrate = st.sidebar.checkbox("Recalibrate R₂ for unequal loss", value=True)
+    second_reflectivity = (
+        recalibrated_reflectivity(
+            first_reflectivity,
+            upper_loss=noise.upper_loss,
+            lower_loss=noise.lower_loss,
+        )
+        if recalibrate
+        else dark_port_reflectivity(first_reflectivity)
+    )
+    photon_count, seed = _photons_and_seed(100_000)
+
+    found = assess_noisy_measurement(
+        first_reflectivity,
+        second_reflectivity,
+        object_absorption=absorption,
+        noise=noise,
+        prior_object_probability=prior,
+    )
+    tiles = st.columns(4)
+    tiles[0].metric("Efficiency", _percent(found.efficiency))
+    tiles[1].metric("D0 false-alarm rate", f"{found.false_positive_probability:.3%}")
+    tiles[2].metric("Odds multiplier per D0 click", _odds(found.likelihood_ratio))
+    tiles[3].metric(
+        "Confidence after a D0 click",
+        _percent(found.posterior_object_probability),
+    )
+
+    optics = {
+        "first_reflectivity": first_reflectivity,
+        "second_reflectivity": second_reflectivity,
+        "noise": noise,
+        "seed": seed,
+    }
+    present = run_noisy_trials(photon_count, object_absorption=absorption, **optics)
+    empty = run_noisy_trials(photon_count, object_absorption=0.0, **optics)
+    st.pyplot(noisy_outcome_figure(present, empty), clear_figure=True)
+    st.dataframe(
+        [
+            {
+                "record": name,
+                "object present, theory": present.theoretical_probabilities[label],
+                "object present, observed": present.observed_frequencies[label],
+                "arm empty, theory": empty.theoretical_probabilities[label],
+                "arm empty, observed": empty.observed_frequencies[label],
+            }
+            for label, name in NOISY_OUTCOME_NAMES.items()
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+    st.caption(f"R₂ = {second_reflectivity:.4f}. Phase error is zero.")
+
+
+def _odds(value: float | None) -> str:
+    if value is None:
+        return "undefined"
+    return "certain" if value == float("inf") else f"×{value:,.3g}"
 
 
 def _percent(value: float | None) -> str:

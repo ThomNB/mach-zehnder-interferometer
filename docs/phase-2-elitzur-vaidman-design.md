@@ -93,9 +93,15 @@ false-alarm rate scale with $`r(1-r)`$:
 =\frac{r(1-r)}{4r(1-r)\sin^2(\phi/2)}=\frac{1}{4\sin^2(\phi/2)}.
 ```
 
-The evidence carried by a click therefore depends on the phase error alone. No
-choice of beam splitter improves it. At $`\phi=\pi/3`$ the ratio is 1 and a click
+On the calibrated line the evidence carried by a click therefore depends on the
+phase error alone, whatever $`r`$ is. At $`\phi=\pi/3`$ the ratio is 1 and a click
 says nothing.
+
+> Correction (Phase 3): an earlier version said that no choice of beam splitter
+> improves this. That holds only while $`R_2=1-R_1`$. Detuning $`R_2`$ raises the
+> ratio to at most $`1/\sin^2\phi`$, a gain of $`2/(1+\cos\phi)`$: below two for
+> $`|\phi|<\pi/2`$, and 1.33 at $`\phi=\pi/3`$. See section 5 of the
+> [Phase 3 design](phase-3-realistic-noise-design.md).
 
 ## 4. Three separate thresholds
 
