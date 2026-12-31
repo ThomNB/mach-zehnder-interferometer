@@ -1,0 +1,22 @@
+equipment,scheme,dose_per_decade,photons_per_decade,settings
+bench,direct,2.1073686938806775,2.1073686938806775,passes=1
+bench,single_pass,1.1047810529693887,11.047810529693889,first_reflectivity=0.9; second_reflectivity=0.12
+bench,zeno,0.22162926549830966,4.758166526592453,beam_splitters=24; turn=0.9
+better optics,direct,1.9327211030584928,1.9327211030584928,passes=1
+better optics,single_pass,0.687790875954645,8.597385949433066,first_reflectivity=0.92; second_reflectivity=0.08
+better optics,zeno,0.021594232584641493,4.042370755992076,beam_splitters=224; turn=0.9
+worse optics,direct,2.807909402356791,2.807909402356791,passes=1
+worse optics,single_pass,2.4174081686704247,6.3616004438695395,first_reflectivity=0.62; second_reflectivity=0.66
+worse optics,zeno,1.3234668823820177,16.7136767509981,beam_splitters=6; turn=0.6
+poor optics,direct,5.3557985567648005,5.3557985567648005,passes=1
+poor optics,single_pass,5.350938938517068,5.573894727621946,first_reflectivity=0.04; second_reflectivity=0.995
+poor optics,zeno,7.251583952659258,444.0757988254231,beam_splitters=3; turn=0.2
+95% detectors,direct,0.9896103387746593,0.9896103387746593,passes=1
+95% detectors,single_pass,0.7242240733570886,2.4140802445236296,first_reflectivity=0.7; second_reflectivity=0.34
+95% detectors,zeno,0.16317018239399014,3.5031064072672775,beam_splitters=24; turn=0.9
+30% detectors,direct,6.880707427890973,6.880707427890973,passes=1
+30% detectors,single_pass,2.6899137625011704,33.623922031264634,first_reflectivity=0.92; second_reflectivity=0.1
+30% detectors,zeno,0.5189486150052153,11.141326139341295,beam_splitters=24; turn=0.9
+100x dark counts,direct,2.2126067176947246,2.2126067176947246,passes=1
+100x dark counts,single_pass,1.339411987986485,5.151584569178788,first_reflectivity=0.74; second_reflectivity=0.32
+100x dark counts,zeno,0.2588047228082374,4.323746391793926,beam_splitters=20; turn=0.9

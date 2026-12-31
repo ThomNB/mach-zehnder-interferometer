@@ -21,6 +21,10 @@ BLUE_RAMP: Final = LinearSegmentedColormap.from_list(
     "blue_ramp",
     ("#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"),
 )
+RED_GRAY_BLUE: Final = LinearSegmentedColormap.from_list(
+    "red_gray_blue",
+    ((0.0, "#dc3c3d"), (0.5, "#efefef"), (0.65, "#84b9f3"), (0.8, "#257de0"), (1.0, "#0e3d7e")),
+)
 
 
 def draw_reference(axes: Axes, value: float) -> None:

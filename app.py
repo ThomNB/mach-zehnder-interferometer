@@ -16,6 +16,7 @@ if str(SOURCE_ROOT) not in sys.path:
 
 import streamlit as st
 
+from quantum_counterfactuality.analysis.comparison import compare_schemes
 from quantum_counterfactuality.analysis.interaction_free import (
     assess_interaction_free_measurement,
     dark_port_reflectivity,
@@ -48,6 +49,10 @@ from quantum_counterfactuality.simulation.zeno_trials import (
     ZenoMonteCarloResult,
     run_zeno_trials,
 )
+from quantum_counterfactuality.visualization.comparison_plots import (
+    SCHEME_NAMES,
+    scheme_cost_figure,
+)
 from quantum_counterfactuality.visualization.ev_plots import (
     OUTCOME_NAMES,
     ev_outcome_figure,
@@ -67,6 +72,7 @@ MACH_ZEHNDER = "Mach–Zehnder interferometer"
 ELITZUR_VAIDMAN = "Elitzur–Vaidman interaction-free measurement"
 IMPERFECT = "Interaction-free measurement with imperfect equipment"
 ZENO = "Quantum Zeno interrogation"
+COMPARISON = "Which scheme is gentlest?"
 MAX_BEAM_SPLITTERS = 500
 DARK_COUNT_CHOICES = (0.0, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
 DEFAULT_SEED = 20_260_716
@@ -103,7 +109,7 @@ def main() -> None:
     st.set_page_config(page_title=PAGE_TITLE, layout="wide")
     st.title(PAGE_TITLE)
     experiment = st.sidebar.radio(
-        "Experiment", (MACH_ZEHNDER, ELITZUR_VAIDMAN, IMPERFECT, ZENO)
+        "Experiment", (MACH_ZEHNDER, ELITZUR_VAIDMAN, IMPERFECT, ZENO, COMPARISON)
     )
     st.header(experiment)
     if experiment == MACH_ZEHNDER:
@@ -112,8 +118,10 @@ def main() -> None:
         _elitzur_vaidman_page()
     elif experiment == IMPERFECT:
         _imperfect_page()
-    else:
+    elif experiment == ZENO:
         _zeno_page()
+    else:
+        _comparison_page()
 
 
 def _reflectivity_slider(label: str, key: str) -> float:
@@ -452,6 +460,66 @@ def _zeno_page() -> None:
     _show_records(
         run_zeno_trials(photon_count, count, object_absorption=absorption, **settings),
         run_zeno_trials(photon_count, count, object_absorption=0.0, **settings),
+    )
+
+
+def _comparison_page() -> None:
+    st.markdown(
+        "Every scheme gets its best settings for this equipment and keeps sending "
+        "photons until the verdict is certain enough. The object does not announce "
+        "an absorption. The fair question is how many photons it absorbs meanwhile."
+    )
+    loss = _probability_slider("Loss per pass, both arms", 0.05, 0.95)
+    noise = NoiseModel(
+        dephasing=_probability_slider("Visibility lost per pass (γ)", 0.01),
+        upper_loss=loss,
+        lower_loss=loss,
+        detector_efficiency=_probability_slider("Detector efficiency", 0.7),
+        dark_count_probability=_dark_count_slider(),
+    )
+    absorption = _probability_slider("How strongly the object absorbs per pass", 1.0)
+    error = st.sidebar.select_slider(
+        "Allowed chance of a wrong verdict",
+        options=(0.1, 0.01, 0.001, 0.0001),
+        value=0.01,
+        format_func=lambda value: f"{value:.2%}",
+    )
+
+    optima = compare_schemes(noise=noise, object_absorption=absorption)
+    gentlest = min(optima.values(), key=lambda optimum: optimum.dose_per_decade)
+    direct = optima["direct"]
+    if not np.isfinite(gentlest.dose_per_decade):
+        st.warning("No scheme can tell this object from an empty arm.")
+    elif gentlest.dose_per_decade == 0.0:
+        st.info("A single click can be conclusive with this equipment.")
+    elif gentlest.scheme == "direct":
+        st.warning("Direct light is gentlest here. Interference does not help.")
+    else:
+        gain = direct.dose_per_decade / gentlest.dose_per_decade
+        st.success(
+            f"{SCHEME_NAMES[gentlest.scheme]} is gentlest: the object absorbs "
+            f"{gain:.3g} times fewer photons than with direct light."
+        )
+    st.pyplot(scheme_cost_figure(optima, error), clear_figure=True)
+    st.dataframe(
+        [
+            {
+                "scheme": SCHEME_NAMES[scheme],
+                "photons absorbed (at least)": optimum.least_dose(error),
+                "photons sent (at least)": optimum.least_photons(error),
+                "best settings": ", ".join(
+                    f"{name.replace('_', ' ')} {value:g}"
+                    for name, value in optimum.settings.items()
+                ),
+            }
+            for scheme, optimum in optima.items()
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+    st.caption(
+        "Values are lower limits that no analysis of the clicks can beat. Simulated "
+        "experiments come close to them when the demanded certainty is high."
     )
 
 
