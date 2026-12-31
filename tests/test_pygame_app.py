@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import importlib
+import math
 
 import numpy as np
 import pygame
@@ -25,6 +26,9 @@ from quantum_counterfactuality.visualization.pygame_models import (
 )
 from quantum_counterfactuality.visualization.pygame_renderer import (
     ANIMATE_BUTTON_RECT,
+    DARK_PORT_BUTTON_RECT,
+    OBJECT_BUTTON_RECT,
+    PHASE_PRESETS,
     PHASE_SLIDER_RECT,
     R1_SLIDER_RECT,
     RESET_BUTTON_RECT,
@@ -59,8 +63,35 @@ def test_slider_pointer_updates_parameter_in_hundredth_steps() -> None:
     )
 
     assert updated.parameters.first_reflectivity == 0.24
-    assert phased.parameters.phase == 6.28
-    assert phased.experiment.phase == 6.28
+    assert phased.parameters.phase == math.tau
+    assert phased.experiment.phase == math.tau
+
+
+def test_phase_slider_reaches_exact_quarter_turns() -> None:
+    """Rounding pi to 3.14 used to leave a false dark-port leak."""
+    state = create_initial_state()
+    reached = {
+        update_slider_from_pointer(state, "phase", x).parameters.phase
+        for x in range(PHASE_SLIDER_RECT.left, PHASE_SLIDER_RECT.right + 1)
+    }
+
+    assert {k * math.pi / 2.0 for k in range(5)} <= reached
+    end = update_slider_from_pointer(state, "phase", PHASE_SLIDER_RECT.right)
+    assert end.experiment.detector_probabilities["D0"] == 0.0
+
+
+def test_header_buttons_drive_object_lock_and_phase_presets() -> None:
+    rng = np.random.default_rng(1)
+    state = create_initial_state()
+
+    state = pygame_app._handle_pointer_down(state, OBJECT_BUTTON_RECT.center, rng)
+    assert state.parameters.object_present
+    state = pygame_app._handle_pointer_down(state, DARK_PORT_BUTTON_RECT.center, rng)
+    assert state.ui.dark_port_locked
+    for _, phase, rect in PHASE_PRESETS:
+        state = pygame_app._handle_pointer_down(state, rect.center, rng)
+        assert state.parameters.phase == phase
+    assert not state.ui.dark_port_locked
 
 
 def test_slider_control_is_disabled_during_animation() -> None:

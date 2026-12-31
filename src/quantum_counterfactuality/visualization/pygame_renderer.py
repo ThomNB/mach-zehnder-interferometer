@@ -1,7 +1,8 @@
-"""Pygame-only rendering for the Phase 1.5 Mach-Zehnder laboratory."""
+"""Pygame-only rendering for the interactive quantum laboratory."""
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import pygame
@@ -10,8 +11,11 @@ from quantum_counterfactuality.visualization.pygame_controller import (
     STAGE_DURATIONS,
     current_state_label,
     current_state_vector,
+    outcome_verdict,
 )
 from quantum_counterfactuality.visualization.pygame_models import (
+    OBJECT_FRACTION,
+    PHASE_PLATE_FRACTION,
     AnimationStage,
     PygameAppState,
 )
@@ -25,6 +29,14 @@ PHOTON_INPUT_RECT = pygame.Rect(780, 60, 142, 38)
 ANIMATE_BUTTON_RECT = pygame.Rect(950, 60, 96, 38)
 RUN_BUTTON_RECT = pygame.Rect(1058, 60, 110, 38)
 RESET_BUTTON_RECT = pygame.Rect(1180, 60, 82, 38)
+OBJECT_BUTTON_RECT = pygame.Rect(440, 12, 150, 28)
+DARK_PORT_BUTTON_RECT = pygame.Rect(602, 12, 150, 28)
+PHASE_PRESETS = tuple(
+    (label, quarter_turns * math.pi / 2.0, pygame.Rect(998 + 54 * index, 12, 48, 28))
+    for index, (label, quarter_turns) in enumerate(
+        (("0", 0), ("pi/2", 1), ("pi", 2), ("3pi/2", 3), ("2pi", 4))
+    )
+)
 
 SOURCE = (70, 390)
 BS1 = (265, 390)
@@ -33,6 +45,20 @@ LOWER_MIRROR = (455, 565)
 BS2 = (760, 390)
 D0 = (975, 300)
 D1 = (975, 490)
+
+def _lerp(
+    start: tuple[int, int],
+    end: tuple[int, int],
+    fraction: float,
+) -> tuple[int, int]:
+    return (
+        round(start[0] + (end[0] - start[0]) * fraction),
+        round(start[1] + (end[1] - start[1]) * fraction),
+    )
+
+
+PHASE_POINT = _lerp(LOWER_MIRROR, BS2, PHASE_PLATE_FRACTION)
+OBJECT_POINT = _lerp(LOWER_MIRROR, BS2, OBJECT_FRACTION)
 M2_LABEL_POSITION = (425, 532)
 DISCLAIMER_POSITION = (36, 587)
 
@@ -106,7 +132,7 @@ def _draw_header(
 ) -> None:
     pygame.draw.rect(surface, _PANEL, pygame.Rect(0, 0, WINDOW_SIZE[0], 112))
     pygame.draw.line(surface, _BORDER, (0, 111), (WINDOW_SIZE[0], 111), 1)
-    _text(surface, fonts.title, "Mach-Zehnder photon laboratory", (24, 14), _TEXT)
+    _text(surface, fonts.title, "Quantum counterfactuality lab", (24, 14), _TEXT)
 
     _draw_slider(
         surface,
@@ -133,8 +159,8 @@ def _draw_header(
         "Phase phi",
         state.parameters.phase,
         0.0,
-        2.0 * 3.141592653589793,
-        suffix=" rad",
+        math.tau,
+        suffix=f" rad  ({state.parameters.phase / math.pi:.2f} pi)",
     )
 
     _text(
@@ -178,6 +204,27 @@ def _draw_header(
         "Reset",
         enabled=controls_enabled,
     )
+    present = state.parameters.object_present
+    _draw_button(
+        surface,
+        fonts,
+        OBJECT_BUTTON_RECT,
+        f"Object: {'present' if present else 'absent'}",
+        enabled=controls_enabled,
+        primary=present,
+    )
+    locked = state.ui.dark_port_locked
+    _draw_button(
+        surface,
+        fonts,
+        DARK_PORT_BUTTON_RECT,
+        f"Keep D0 dark: {'on' if locked else 'off'}",
+        enabled=controls_enabled,
+        primary=locked,
+    )
+    _text(surface, fonts.small, "Set phi to", (930, 19), _MUTED)
+    for label, _, rect in PHASE_PRESETS:
+        _draw_button(surface, fonts, rect, label, enabled=controls_enabled)
 
 
 def _draw_slider(
@@ -262,15 +309,24 @@ def _draw_apparatus(
     _beam_splitter(surface, BS2)
     _component_label(surface, fonts, "BS2", (741, 418))
 
-    _mirror(surface, UPPER_MIRROR, rising=True)
+    _mirror(surface, UPPER_MIRROR)
     _component_label(surface, fonts, "M1", (438, 184))
-    _mirror(surface, LOWER_MIRROR, rising=False)
+    _mirror(surface, LOWER_MIRROR)
     _component_label(surface, fonts, "M2", M2_LABEL_POSITION)
 
-    phase_point = (592, 486)
+    phase_point = PHASE_POINT
     pygame.draw.rect(surface, _PANEL_ALT, pygame.Rect(phase_point[0] - 7, phase_point[1] - 16, 14, 32))
     pygame.draw.rect(surface, _AMBER, pygame.Rect(phase_point[0] - 7, phase_point[1] - 16, 14, 32), 2)
-    _component_label(surface, fonts, "P(phi)", (567, 510))
+    _component_label(
+        surface, fonts, "P(phi)", (phase_point[0] - 16, phase_point[1] + 22)
+    )
+    if state.parameters.object_present:
+        pygame.draw.circle(surface, _BACKGROUND, OBJECT_POINT, 15)
+        pygame.draw.circle(surface, _RED, OBJECT_POINT, 15, 3)
+        pygame.draw.circle(surface, _RED, OBJECT_POINT, 5)
+        _component_label(
+            surface, fonts, "Object", (OBJECT_POINT[0] - 10, OBJECT_POINT[1] + 22)
+        )
 
     _detector(surface, fonts, D0, "D0", state.last_click == "D0")
     _detector(surface, fonts, D1, "D1", state.last_click == "D1")
@@ -299,18 +355,19 @@ def _beam_splitter(surface: pygame.Surface, center: tuple[int, int]) -> None:
     pygame.draw.circle(surface, _TEXT, center, 3)
 
 
-def _mirror(
-    surface: pygame.Surface,
-    center: tuple[int, int],
-    *,
-    rising: bool,
-) -> None:
+def _mirror(surface: pygame.Surface, center: tuple[int, int]) -> None:
+    """Draw a mirror along the bisector that maps the BS1 ray onto the BS2 ray."""
     x, y = center
-    if rising:
-        start, end = (x - 14, y - 14), (x + 14, y + 14)
-    else:
-        start, end = (x - 14, y + 14), (x + 14, y - 14)
-    pygame.draw.line(surface, _TEXT, start, end, 5)
+    incoming = pygame.Vector2(x - BS1[0], y - BS1[1]).normalize()
+    outgoing = pygame.Vector2(BS2[0] - x, BS2[1] - y).normalize()
+    half = (incoming + outgoing).normalize() * 20
+    pygame.draw.line(
+        surface,
+        _TEXT,
+        (round(x - half.x), round(y - half.y)),
+        (round(x + half.x), round(y + half.y)),
+        5,
+    )
 
 
 def _detector(
@@ -326,6 +383,33 @@ def _detector(
     _component_label(surface, fonts, label, (center[0] - 10, center[1] + 27), color)
 
 
+# Start and end fractions of the mirror-to-BS2 leg covered by each stage.
+_MIRROR_TO_BS2_SPANS = {
+    AnimationStage.DUAL_PATH_TO_PHASE: (0.0, PHASE_PLATE_FRACTION),
+    AnimationStage.DUAL_PATH_TO_OBJECT: (PHASE_PLATE_FRACTION, OBJECT_FRACTION),
+    AnimationStage.DUAL_PATH_TO_BS2: (OBJECT_FRACTION, 1.0),
+}
+
+
+def packet_positions(
+    stage: AnimationStage,
+    progress: float,
+) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """Return the upper and lower packet centers for a two-path stage."""
+    if stage is AnimationStage.DUAL_PATH_TO_MIRRORS:
+        return _lerp(BS1, UPPER_MIRROR, progress), _lerp(BS1, LOWER_MIRROR, progress)
+    if stage in _MIRROR_TO_BS2_SPANS:
+        start, end = _MIRROR_TO_BS2_SPANS[stage]
+        fraction = start + (end - start) * progress
+        return (
+            _lerp(UPPER_MIRROR, BS2, fraction),
+            _lerp(LOWER_MIRROR, BS2, fraction),
+        )
+    if stage is AnimationStage.BS2_TO_DETECTOR:
+        return _lerp(BS2, D0, progress), _lerp(BS2, D1, progress)
+    return None
+
+
 def _draw_animation(surface: pygame.Surface, state: PygameAppState) -> None:
     stage = state.animation.stage
     if stage is AnimationStage.IDLE:
@@ -334,38 +418,28 @@ def _draw_animation(surface: pygame.Surface, state: PygameAppState) -> None:
     progress = max(0.0, min(1.0, state.animation.elapsed_seconds / duration))
     layer = pygame.Surface(WINDOW_SIZE, pygame.SRCALPHA)
 
+    positions = packet_positions(stage, progress)
     if stage is AnimationStage.SOURCE_TO_BS1:
         _packet(layer, _lerp(SOURCE, BS1, progress), 255)
-    elif stage is AnimationStage.DUAL_PATH_TO_MIRRORS:
-        _packet(
-            layer,
-            _lerp(BS1, UPPER_MIRROR, progress),
-            state.path_packets.upper_alpha,
-        )
-        _packet(
-            layer,
-            _lerp(BS1, LOWER_MIRROR, progress),
-            state.path_packets.lower_alpha,
-        )
-    elif stage is AnimationStage.DUAL_PATH_TO_BS2:
-        _packet(
-            layer,
-            _lerp(UPPER_MIRROR, BS2, progress),
-            state.path_packets.upper_alpha,
-        )
-        _packet(
-            layer,
-            _lerp(LOWER_MIRROR, BS2, progress),
-            state.path_packets.lower_alpha,
-        )
-    elif stage is AnimationStage.BS2_TO_DETECTOR:
-        target = D0 if state.animation.detected_at == "D0" else D1
-        _packet(layer, _lerp(BS2, target, progress), 255)
+    elif positions is not None:
+        _packet(layer, positions[0], state.path_packets.upper_alpha)
+        _packet(layer, positions[1], state.path_packets.lower_alpha)
+    elif stage is AnimationStage.ABSORPTION:
+        _flash(layer, OBJECT_POINT, _RED, progress)
     else:
         target = D0 if state.animation.detected_at == "D0" else D1
-        radius = 19 + round(13 * progress)
-        pygame.draw.circle(layer, (*_GREEN, max(0, 210 - round(160 * progress))), target, radius, 3)
+        _flash(layer, target, _GREEN, progress)
     surface.blit(layer, (0, 0))
+
+
+def _flash(
+    layer: pygame.Surface,
+    center: tuple[int, int],
+    color: tuple[int, int, int],
+    progress: float,
+) -> None:
+    alpha = max(0, 210 - round(160 * progress))
+    pygame.draw.circle(layer, (*color, alpha), center, 19 + round(13 * progress), 3)
 
 
 def _packet(
@@ -380,17 +454,6 @@ def _packet(
     pygame.draw.circle(layer, (235, 253, 255, alpha), position, 3)
 
 
-def _lerp(
-    start: tuple[int, int],
-    end: tuple[int, int],
-    fraction: float,
-) -> tuple[int, int]:
-    return (
-        round(start[0] + (end[0] - start[0]) * fraction),
-        round(start[1] + (end[1] - start[1]) * fraction),
-    )
-
-
 def _draw_inspector(
     surface: pygame.Surface,
     state: PygameAppState,
@@ -399,44 +462,84 @@ def _draw_inspector(
     panel = pygame.Rect(1012, 128, 250, 482)
     pygame.draw.rect(surface, _PANEL, panel, border_radius=10)
     pygame.draw.rect(surface, _BORDER, panel, 1, border_radius=10)
-    _text(surface, fonts.heading, "Quantum state", (1030, 145), _TEXT)
+    _text(surface, fonts.heading, "Photon state", (1030, 145), _TEXT)
     _text(surface, fonts.small, current_state_label(state), (1030, 177), _CYAN)
 
     vector = current_state_vector(state)
-    upper, lower = vector[0], vector[1]
-    _text(surface, fonts.small, "Current vector", (1030, 211), _MUTED)
-    _text(surface, fonts.mono, "[", (1030, 235), _TEXT)
-    _text(surface, fonts.mono, _format_complex(upper), (1047, 235), _TEXT)
-    _text(surface, fonts.mono, _format_complex(lower), (1047, 261), _TEXT)
-    _text(surface, fonts.mono, "]", (1219, 261), _TEXT)
+    if vector is None:
+        _text(surface, fonts.body, "No photon left to describe", (1030, 212), _TEXT)
+    else:
+        # Beyond BS2 (and when idle) the two entries are the detector ports.
+        at_output = state.animation.stage in {
+            AnimationStage.IDLE,
+            AnimationStage.BS2_TO_DETECTOR,
+        }
+        names = ("to D0", "to D1") if at_output else ("upper", "lower")
+        for name, amplitude, y in zip(names, vector, (208, 234), strict=True):
+            _text(surface, fonts.small, name, (1030, y + 1), _MUTED)
+            _text(surface, fonts.mono, _format_complex(amplitude), (1078, y), _TEXT)
 
-    _text(surface, fonts.small, "Path amplitudes", (1030, 307), _MUTED)
-    _text(surface, fonts.body, f"upper  {_format_complex(upper)}", (1030, 331), _TEXT)
-    _text(surface, fonts.body, f"lower  {_format_complex(lower)}", (1030, 357), _TEXT)
+    _text(surface, fonts.small, "Outcome probabilities", (1030, 276), _MUTED)
+    y = 298
+    for label, probability in _outcome_rows(state):
+        _probability_bar(surface, fonts, label, probability, y)
+        y += 42
 
-    d0 = state.experiment.detector_probabilities["D0"]
-    d1 = state.experiment.detector_probabilities["D1"]
-    _text(surface, fonts.small, "Detector probabilities", (1030, 405), _MUTED)
-    _probability_bar(surface, fonts, "D0", d0, 435)
-    _probability_bar(surface, fonts, "D1", d1, 484)
+    assessment = state.assessment
+    if assessment is not None:
+        efficiency = (
+            "undefined"
+            if assessment.efficiency is None
+            else f"{assessment.efficiency:.4f}"
+        )
+        leak = _format_probability(assessment.false_positive_probability)
+        _text(surface, fonts.small, "Interaction-free efficiency", (1030, 430), _MUTED)
+        _text(surface, fonts.body, efficiency, (1030, 446), _TEXT)
+        _text(surface, fonts.small, "D0 rate with an empty arm", (1030, 474), _MUTED)
+        _text(
+            surface,
+            fonts.body,
+            leak,
+            (1030, 490),
+            _TEXT if assessment.dark_port_calibrated else _AMBER,
+        )
 
     click = state.last_click or "--"
-    _text(surface, fonts.small, "Last single-photon click", (1030, 544), _MUTED)
-    _text(surface, fonts.heading, click, (1030, 566), _GREEN if click != "--" else _TEXT)
+    _text(surface, fonts.small, "Last single photon", (1030, 530), _MUTED)
+    click_color = {"--": _TEXT, "ABSORBED": _RED}.get(click, _GREEN)
+    _text(surface, fonts.heading, click, (1030, 548), click_color)
+    _text(surface, fonts.small, outcome_verdict(state), (1030, 578), _TEXT)
+
+
+def _outcome_rows(state: PygameAppState) -> tuple[tuple[str, float], ...]:
+    """Read the engine probabilities for the configuration on the bench."""
+    if state.object_experiment is not None:
+        return tuple(state.object_experiment.outcome_probabilities.items())
+    return (
+        ("D0", state.experiment.detector_probabilities["D0"]),
+        ("D1", state.experiment.detector_probabilities["D1"]),
+    )
 
 
 def _probability_bar(
     surface: pygame.Surface,
     fonts: FontSet,
-    detector: str,
+    outcome: str,
     probability: float,
     y: int,
 ) -> None:
-    _text(surface, fonts.body, f"{detector}  {probability:.4f}", (1030, y), _TEXT)
-    track = pygame.Rect(1030, y + 24, 200, 6)
+    _text(
+        surface,
+        fonts.body,
+        f"{outcome}  {_format_probability(probability)}",
+        (1030, y),
+        _TEXT,
+    )
+    track = pygame.Rect(1030, y + 22, 200, 6)
     pygame.draw.rect(surface, _BORDER, track, border_radius=3)
     fill = pygame.Rect(track.x, track.y, round(track.width * probability), track.height)
-    pygame.draw.rect(surface, _CYAN_DIM, fill, border_radius=3)
+    color = _RED if outcome == "ABSORBED" else _CYAN_DIM
+    pygame.draw.rect(surface, color, fill, border_radius=3)
 
 
 def _draw_statistics(
@@ -447,53 +550,63 @@ def _draw_statistics(
     panel = pygame.Rect(18, 626, 1244, 156)
     pygame.draw.rect(surface, _PANEL, panel, border_radius=10)
     pygame.draw.rect(surface, _BORDER, panel, 1, border_radius=10)
-    _text(surface, fonts.heading, "Batch experiment", (36, 643), _TEXT)
+    _text(surface, fonts.heading, "Batch experiment", (36, 640), _TEXT)
 
-    theoretical = state.experiment.detector_probabilities
     result = state.batch_result
     headings = (
-        "Detector",
+        "Outcome",
         "Theory",
         "Observed count",
         "Observed frequency",
         "Absolute error",
     )
-    columns = (36, 135, 255, 430, 625)
+    columns = (36, 155, 275, 430, 625)
     for heading, x in zip(headings, columns, strict=True):
-        _text(surface, fonts.small, heading, (x, 675), _MUTED)
+        _text(surface, fonts.small, heading, (x, 670), _MUTED)
 
-    for row, detector in enumerate(("D0", "D1")):
-        y = 702 + row * 27
-        count = "--" if result is None else f"{result.counts[detector]:,}"
-        frequency = (
-            "--"
+    for row, (outcome, theory) in enumerate(_outcome_rows(state)):
+        y = 693 + row * 27
+        observed = (
+            ("--", "--", "--")
             if result is None
-            else f"{result.observed_frequencies[detector]:.4f}"
+            else (
+                f"{result.counts[outcome]:,}",
+                f"{result.observed_frequencies[outcome]:.4f}",
+                f"{result.absolute_errors[outcome]:.4f}",
+            )
         )
-        absolute_error = (
-            "--"
-            if result is None
-            else f"{result.absolute_errors[detector]:.4f}"
-        )
-        values = (
-            detector,
-            f"{theoretical[detector]:.4f}",
-            count,
-            frequency,
-            absolute_error,
-        )
+        values = (outcome, _format_probability(theory), *observed)
         for value, x in zip(values, columns, strict=True):
             _text(surface, fonts.body, value, (x, y), _TEXT)
 
-    _text(surface, fonts.small, "Status", (805, 675), _MUTED)
-    _text(surface, fonts.body, state.status, (805, 701), _TEXT)
+    _text(surface, fonts.small, "Status", (805, 670), _MUTED)
+    _text(surface, fonts.body, state.status, (805, 693), _TEXT)
     _text(
         surface,
         fonts.small,
         "Single-photon clicks are not added to batch counts.",
-        (805, 735),
+        (805, 722),
         _MUTED,
     )
+    observed_efficiency = getattr(result, "observed_efficiency", None)
+    if observed_efficiency is not None:
+        _text(
+            surface,
+            fonts.body,
+            f"Observed interaction-free efficiency  {observed_efficiency:.4f} "
+            f"+/- {result.efficiency_standard_error:.4f}",
+            (805, 747),
+            _TEXT,
+        )
+
+
+def _format_probability(probability: float) -> str:
+    """Keep small but real probabilities distinguishable from exactly zero."""
+    if probability == 0.0:
+        return "0"
+    if 0.0 < probability < 5e-4:
+        return f"{probability:.2e}"
+    return f"{probability:.4f}"
 
 
 def _format_complex(value: complex) -> str:
@@ -523,7 +636,12 @@ def _text(
 
 __all__ = [
     "ANIMATE_BUTTON_RECT",
+    "DARK_PORT_BUTTON_RECT",
     "FontSet",
+    "OBJECT_BUTTON_RECT",
+    "OBJECT_POINT",
+    "PHASE_POINT",
+    "PHASE_PRESETS",
     "PHASE_SLIDER_RECT",
     "PHOTON_INPUT_RECT",
     "R1_SLIDER_RECT",
@@ -532,6 +650,7 @@ __all__ = [
     "RUN_BUTTON_RECT",
     "WINDOW_SIZE",
     "create_fonts",
+    "packet_positions",
     "render_frame",
     "slider_value_from_x",
 ]

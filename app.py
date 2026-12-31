@@ -1,4 +1,4 @@
-"""Minimal Streamlit teaching interface for the ideal Phase 1 experiment."""
+"""Streamlit teaching interface for the ideal single-photon experiments."""
 
 from __future__ import annotations
 
@@ -16,19 +16,33 @@ if str(SOURCE_ROOT) not in sys.path:
 
 import streamlit as st
 
+from quantum_counterfactuality.analysis.interaction_free import (
+    assess_interaction_free_measurement,
+    dark_port_reflectivity,
+)
 from quantum_counterfactuality.core.states import upper_path_state
 from quantum_counterfactuality.core.validation import validate_state
+from quantum_counterfactuality.experiments.elitzur_vaidman import OUTCOME_LABELS
 from quantum_counterfactuality.experiments.mach_zehnder import (
     scan_phases,
     simulate_mach_zehnder,
 )
+from quantum_counterfactuality.simulation.ev_trials import run_ev_trials
 from quantum_counterfactuality.simulation.monte_carlo import run_trials
+from quantum_counterfactuality.visualization.ev_plots import (
+    OUTCOME_NAMES,
+    ev_outcome_figure,
+)
 from quantum_counterfactuality.visualization.probability_plots import (
     phase_scan_figure,
     probability_comparison_figure,
 )
 
-PAGE_TITLE = "Quantum Counterfactuality Lab — Phase 1: Mach–Zehnder Interferometer"
+PAGE_TITLE = "Quantum Counterfactuality Lab"
+MACH_ZEHNDER = "Mach–Zehnder interferometer"
+ELITZUR_VAIDMAN = "Elitzur–Vaidman interaction-free measurement"
+DEFAULT_SEED = 20_260_716
+MAX_PHOTONS = 100_000_000
 
 
 class StateRow(TypedDict):
@@ -57,52 +71,64 @@ def state_rows(state: ArrayLike) -> list[StateRow]:
 
 
 def main() -> None:
-    """Render the Phase 1 Streamlit laboratory using the public package APIs."""
+    """Render the selected experiment using the public package APIs."""
     st.set_page_config(page_title=PAGE_TITLE, layout="wide")
     st.title(PAGE_TITLE)
+    experiment = st.sidebar.radio("Experiment", (MACH_ZEHNDER, ELITZUR_VAIDMAN))
+    st.header(experiment)
+    if experiment == MACH_ZEHNDER:
+        _mach_zehnder_page()
+    else:
+        _elitzur_vaidman_page()
+
+
+def _reflectivity_slider(label: str, key: str) -> float:
+    return st.sidebar.slider(
+        label,
+        min_value=0.0,
+        max_value=1.0,
+        value=0.5,
+        step=0.01,
+        key=key,
+    )
+
+
+def _photons_and_seed(default_photons: int) -> tuple[int, int]:
+    photons = st.sidebar.number_input(
+        "Photon count",
+        min_value=1,
+        max_value=MAX_PHOTONS,
+        value=default_photons,
+        step=100,
+    )
+    seed = st.sidebar.number_input(
+        "Random seed",
+        min_value=0,
+        value=DEFAULT_SEED,
+        step=1,
+    )
+    return int(photons), int(seed)
+
+
+def _mach_zehnder_page() -> None:
     st.caption(
         "Ideal single-photon, two-path state model. Phase is applied to the "
         "lower arm; no loss, detector imperfections, or absorbing object is included."
     )
-
-    st.sidebar.header("Experiment controls")
-    first_reflectivity = st.sidebar.slider(
-        "First beam splitter reflectivity (R₁)",
-        min_value=0.0,
-        max_value=1.0,
-        value=0.5,
-        step=0.01,
+    first_reflectivity = _reflectivity_slider(
+        "First beam splitter reflectivity (R₁)", "mz_r1"
     )
-    second_reflectivity = st.sidebar.slider(
-        "Second beam splitter reflectivity (R₂)",
-        min_value=0.0,
-        max_value=1.0,
-        value=0.5,
-        step=0.01,
+    second_reflectivity = _reflectivity_slider(
+        "Second beam splitter reflectivity (R₂)", "mz_r2"
     )
-    phase = st.sidebar.slider(
-        "Lower-path phase φ (radians)",
+    phase = np.pi * st.sidebar.slider(
+        "Lower-path phase φ (units of π)",
         min_value=0.0,
-        max_value=float(2.0 * np.pi),
+        max_value=2.0,
         value=0.0,
         step=0.01,
     )
-    photon_count = int(
-        st.sidebar.number_input(
-            "Photon count",
-            min_value=1,
-            value=1_000,
-            step=100,
-        )
-    )
-    seed = int(
-        st.sidebar.number_input(
-            "Random seed",
-            min_value=0,
-            value=20_260_716,
-            step=1,
-        )
-    )
+    photon_count, seed = _photons_and_seed(1_000)
     run_requested = st.sidebar.button("Run experiment", type="primary")
 
     st.markdown(
@@ -113,33 +139,29 @@ def main() -> None:
         st.info("Choose parameters and select **Run experiment**.")
         return
 
-    try:
-        input_state = upper_path_state()
-        result = simulate_mach_zehnder(
-            first_reflectivity,
-            second_reflectivity,
-            phase,
-            input_state,
-        )
-        trials = run_trials(
-            photon_count,
-            first_reflectivity=first_reflectivity,
-            second_reflectivity=second_reflectivity,
-            phase=phase,
-            input_state=input_state,
-            seed=seed,
-        )
-        scan = scan_phases(
-            np.linspace(0.0, 2.0 * np.pi, 361),
-            first_reflectivity,
-            second_reflectivity,
-            input_state,
-        )
-    except (TypeError, ValueError) as error:
-        st.error(str(error))
-        return
+    input_state = upper_path_state()
+    result = simulate_mach_zehnder(
+        first_reflectivity,
+        second_reflectivity,
+        phase,
+        input_state,
+    )
+    trials = run_trials(
+        photon_count,
+        first_reflectivity=first_reflectivity,
+        second_reflectivity=second_reflectivity,
+        phase=phase,
+        input_state=input_state,
+        seed=seed,
+    )
+    scan = scan_phases(
+        np.linspace(0.0, 2.0 * np.pi, 361),
+        first_reflectivity,
+        second_reflectivity,
+        input_state,
+    )
 
-    st.header("State evolution")
+    st.subheader("State evolution")
     state_sections = (
         ("Input state", result.input_state),
         ("After first beam splitter", result.after_first_beam_splitter),
@@ -149,10 +171,10 @@ def main() -> None:
     columns = st.columns(2)
     for index, (label, state) in enumerate(state_sections):
         with columns[index % 2]:
-            st.subheader(label)
+            st.markdown(f"**{label}**")
             st.dataframe(state_rows(state), hide_index=True, width="stretch")
 
-    st.header("Detection results")
+    st.subheader("Detection results")
     theory_rows = [
         {
             "detector": detector,
@@ -165,13 +187,102 @@ def main() -> None:
         for detector in ("D0", "D1")
     ]
     st.dataframe(theory_rows, hide_index=True, width="stretch")
+    st.pyplot(probability_comparison_figure(trials), clear_figure=True)
 
-    comparison = probability_comparison_figure(trials)
-    st.pyplot(comparison, clear_figure=True)
+    st.subheader("Interference fringe")
+    st.pyplot(phase_scan_figure(scan), clear_figure=True)
 
-    st.header("Interference fringe")
-    fringe = phase_scan_figure(scan)
-    st.pyplot(fringe, clear_figure=True)
+
+def _elitzur_vaidman_page() -> None:
+    st.markdown(
+        "A perfect absorber sits in the lower arm. With the arm empty, "
+        "interference keeps **D0** dark. The absorber destroys that interference, "
+        "so a **D0** click reveals it even though it did not absorb this photon."
+    )
+    first_reflectivity = _reflectivity_slider(
+        "First beam splitter reflectivity (R₁)", "ev_r1"
+    )
+    keep_dark = st.sidebar.checkbox("Keep D0 dark (R₂ = 1 − R₁)", value=True)
+    second_reflectivity = (
+        dark_port_reflectivity(first_reflectivity)
+        if keep_dark
+        else _reflectivity_slider("Second beam splitter reflectivity (R₂)", "ev_r2")
+    )
+    phase = st.sidebar.slider(
+        "Phase error φ (radians)",
+        min_value=0.0,
+        max_value=1.0,
+        value=0.0,
+        step=0.01,
+    )
+    prior = st.sidebar.slider(
+        "Prior probability that an object is there",
+        min_value=0.01,
+        max_value=0.99,
+        value=0.5,
+        step=0.01,
+    )
+    photon_count, seed = _photons_and_seed(10_000)
+
+    assessment = assess_interaction_free_measurement(
+        first_reflectivity,
+        second_reflectivity,
+        phase,
+        prior_object_probability=prior,
+    )
+    trials = run_ev_trials(
+        photon_count,
+        first_reflectivity=first_reflectivity,
+        second_reflectivity=second_reflectivity,
+        phase=phase,
+        seed=seed,
+    )
+
+    tiles = st.columns(4)
+    tiles[0].metric("Found, not absorbed", f"{assessment.success_probability:.2%}")
+    tiles[1].metric("Efficiency", _percent(assessment.efficiency))
+    tiles[2].metric(
+        "D0 false-alarm rate",
+        f"{assessment.false_positive_probability:.3%}",
+    )
+    tiles[3].metric(
+        "Confidence after a D0 click",
+        _percent(assessment.posterior_object_probability),
+    )
+    if assessment.efficiency is None:
+        st.info("The photon never enters the lower arm, so it learns nothing.")
+    elif assessment.dark_port_calibrated:
+        st.success("D0 is dark for an empty arm: one D0 click proves an object is there.")
+    else:
+        st.warning(
+            "D0 also clicks when the arm is empty, so a click is evidence, not proof."
+        )
+
+    st.pyplot(ev_outcome_figure(trials), clear_figure=True)
+    st.dataframe(
+        [
+            {
+                "outcome": OUTCOME_NAMES[label],
+                "theoretical probability": trials.theoretical_probabilities[label],
+                "count": trials.counts[label],
+                "observed frequency": trials.observed_frequencies[label],
+                "standard error": trials.standard_errors[label],
+            }
+            for label in OUTCOME_LABELS
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+    if assessment.expected_photons is not None:
+        st.caption(
+            "Sending photons until one is conclusive takes "
+            f"{assessment.expected_photons:.2f} photons on average and finds the "
+            f"object without absorption in {assessment.efficiency:.2%} of cases."
+        )
+
+
+def _percent(value: float | None) -> str:
+    return "undefined" if value is None else f"{value:.2%}"
 
 
 if __name__ == "__main__":

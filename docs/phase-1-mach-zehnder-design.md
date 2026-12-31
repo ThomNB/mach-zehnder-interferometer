@@ -34,75 +34,75 @@ functions. Phase 1 does not pre-implement that module.
 
 The ordered path basis is
 
-\[
+```math
 |u\rangle = \begin{pmatrix}1\\0\end{pmatrix},\qquad
 |l\rangle = \begin{pmatrix}0\\1\end{pmatrix}.
-\]
+```
 
 Array index 0 is the upper path and detector `D0`; array index 1 is the lower
-path and detector `D1`. The default input is \(|\psi_0\rangle=|u\rangle\).
+path and detector `D1`. The default input is $`|\psi_0\rangle=|u\rangle`$.
 States and operators use `numpy.complex128`.
 
 ### 3.2 Beam splitter and phase shifter
 
 `reflectivity` is the probability reflectivity represented by the diagonal
-matrix elements; transmissivity is \(1-R\). The lossless beam splitter is
+matrix elements; transmissivity is $`1-R`$. The lossless beam splitter is
 
-\[
+```math
 B(R)=\begin{pmatrix}
 \sqrt R & i\sqrt{1-R}\\
 i\sqrt{1-R} & \sqrt R
 \end{pmatrix},\qquad 0\le R\le1.
-\]
+```
 
 The lower-path phase shifter, with phase in radians, is
 
-\[
+```math
 P(\phi)=\begin{pmatrix}1&0\\0&e^{i\phi}\end{pmatrix}.
-\]
+```
 
-Both operators are unitary. Tests use \(B^\dagger B=I\) and
-\(P^\dagger P=I\) with zero relative tolerance and an absolute tolerance of
-\(10^{-12}\).
+Both operators are unitary. Tests use $`B^\dagger B=I`$ and
+$`P^\dagger P=I`$ with zero relative tolerance and an absolute tolerance of
+$`10^{-12}`$.
 
 ### 3.3 Operator order and detector convention
 
 Matrix multiplication acts on column vectors from right to left. The code will
 spell out every intermediate state in this exact order:
 
-\[
+```math
 |\psi_1\rangle=B(R_1)|\psi_0\rangle,
 \quad |\psi_2\rangle=P(\phi)|\psi_1\rangle,
 \quad |\psi_{\mathrm{out}}\rangle=B(R_2)|\psi_2\rangle.
-\]
+```
 
 Thus
 
-\[
+```math
 |\psi_{\mathrm{out}}\rangle=B(R_2)P(\phi)B(R_1)|\psi_0\rangle.
-\]
+```
 
 For the default input, the output amplitudes are
 
-\[
+```math
 a_0=\sqrt{R_1R_2}-\sqrt{(1-R_1)(1-R_2)}e^{i\phi},
-\]
+```
 
-\[
+```math
 a_1=i\left[\sqrt{R_1(1-R_2)}+
 \sqrt{(1-R_1)R_2}e^{i\phi}\right].
-\]
+```
 
-The Born probabilities are \(P(D_0)=|a_0|^2\) and
-\(P(D_1)=|a_1|^2\). For \(R_1=R_2=1/2\),
+The Born probabilities are $`P(D_0)=|a_0|^2`$ and
+$`P(D_1)=|a_1|^2`$. For $`R_1=R_2=1/2`$,
 
-\[
+```math
 P(D_0)=\sin^2(\phi/2),\qquad
 P(D_1)=\cos^2(\phi/2).
-\]
+```
 
-At the default phase \(\phi=0\), `D0` is the dark port and `D1` is the bright
-port: \(P(D_0)=0\) and \(P(D_1)=1\). At \(\phi=\pi\), the ports exchange roles.
+At the default phase $`\phi=0`$, `D0` is the dark port and `D1` is the bright
+port: $`P(D_0)=0`$ and $`P(D_1)=1`$. At $`\phi=\pi`$, the ports exchange roles.
 These labels and the default phase are fixed across code, tests, README, the
 analysis script, and the Streamlit interface.
 
@@ -156,7 +156,7 @@ Fields:
 - `standard_errors: Mapping[str, float]`
 
 Each mapping has exactly the keys `D0` and `D1`. Standard error is
-\(\sqrt{p(1-p)/N}\). Confidence intervals are not added because they are
+$`\sqrt{p(1-p)/N}`$. Confidence intervals are not added because they are
 optional and the standard error supplies the required convergence scale.
 
 ## 5. Public function contracts
@@ -288,12 +288,16 @@ invariant checks so behavior does not scale silently with magnitude.
 - Phase-scan inputs must form a non-empty, one-dimensional array of finite real
   values.
 
-Born probabilities are first calculated as real squared magnitudes. Values in
-`[-atol, 0)` or `(1, 1+atol]` may be clipped to the physical boundary. A total
-within `atol` of one may be divided by that total to remove roundoff, followed
-by one boundary-cleanup pass. A negative probability outside tolerance, a
-probability above one outside tolerance, or a total outside tolerance raises a
-clear `ValueError`; significant errors are never silently repaired.
+Born probabilities are first calculated as real squared magnitudes. `atol` only
+decides whether a set of probabilities is acceptable: a negative value, a value
+above one, or a total outside tolerance raises a clear `ValueError`. An accepted
+set is divided by its total to remove roundoff.
+
+`atol` never erases a small probability. Until Phase 2, values below `1e-12`
+were snapped to zero, which hid real dark-port leaks such as
+$`\sin^2(\phi/2)\approx2.5\times10^{-13}`$ at $`\phi=10^{-6}`$. Now only values
+below `PROBABILITY_ROUNDOFF` (about `3e-30`, the square of the amplitude
+roundoff) are reported as exactly zero.
 
 ## 7. Data and control flow
 

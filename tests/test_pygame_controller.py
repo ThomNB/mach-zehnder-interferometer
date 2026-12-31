@@ -84,6 +84,16 @@ def test_current_state_vector_is_a_defensive_read_only_copy() -> None:
             "After BS1",
         ),
         (
+            AnimationStage.DUAL_PATH_TO_PHASE,
+            "after_first_beam_splitter",
+            "After BS1",
+        ),
+        (
+            AnimationStage.DUAL_PATH_TO_OBJECT,
+            "after_phase_shifter",
+            "After phase shifter",
+        ),
+        (
             AnimationStage.DUAL_PATH_TO_BS2,
             "after_phase_shifter",
             "After phase shifter",
@@ -92,11 +102,6 @@ def test_current_state_vector_is_a_defensive_read_only_copy() -> None:
             AnimationStage.BS2_TO_DETECTOR,
             "output_state",
             "Output state after BS2",
-        ),
-        (
-            AnimationStage.DETECTOR_CLICK,
-            "output_state",
-            "Detector click: D0",
         ),
     ],
 )
@@ -134,6 +139,23 @@ def test_path_packet_alpha_qualitatively_tracks_engine_amplitudes(
         upper_alpha,
         lower_alpha,
     )
+
+
+def test_no_photon_state_is_shown_after_a_detector_click() -> None:
+    state = _at_stage(create_initial_state(), AnimationStage.DETECTOR_CLICK)
+
+    assert current_state_vector(state) is None
+    assert current_state_label(state) == "Detector click: D0"
+
+
+def test_both_output_ports_stay_visible_until_the_click() -> None:
+    """Drawing only the sampled port would suggest it was chosen at BS2."""
+    state = create_initial_state(VisualizationParameters(phase=np.pi / 2))
+    packets = path_packet_presentation(
+        _at_stage(state, AnimationStage.BS2_TO_DETECTOR, "D0")
+    )
+
+    assert packets.upper_alpha == packets.lower_alpha > 0
 
 
 def test_packets_are_hidden_outside_unmeasured_dual_path_stages() -> None:
