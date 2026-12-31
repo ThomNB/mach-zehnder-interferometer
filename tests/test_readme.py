@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 
 from quantum_counterfactuality import (
+    NoiseModel,
     assess_interaction_free_measurement,
+    assess_noisy_measurement,
     dark_port_reflectivity,
 )
 
@@ -63,3 +65,18 @@ def test_documented_posterior_matches_the_engine() -> None:
     found = assess_interaction_free_measurement(phase=0.1)
 
     assert f"# {found.posterior_object_probability:.3f}:" in README.read_text("utf-8")
+
+
+def test_documented_noise_figures_match_the_engine() -> None:
+    text = " ".join(README.read_text("utf-8").split())
+    bench = assess_noisy_measurement(
+        noise=NoiseModel(0.01, 0.05, 0.05, 0.7, 1e-4),
+        prior_object_probability=0.01,
+    )
+    example = assess_noisy_measurement(
+        noise=NoiseModel(dephasing=0.01, detector_efficiency=0.7)
+    )
+
+    assert f"multiplies the odds by {bench.likelihood_ratio:.1f}." in text
+    assert f"only {bench.posterior_object_probability:.0%} likely" in text
+    assert f"# {example.likelihood_ratio:.1f}: how much" in text

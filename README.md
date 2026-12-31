@@ -33,10 +33,30 @@ diverges. Getting past that limit is what the quantum Zeno scheme is for.
 ### A phase error turns proof into evidence
 
 If the interferometer drifts by a phase φ, `D0` also clicks when the arm is empty.
-The weight of a click then depends on φ alone, as 1 / (4 sin²(φ/2)): no choice of
-beam splitters can compensate. At φ = π/3 a click carries no information.
+With R2 = 1 − R1, one click then multiplies the odds that an object is there by
+1 / (4 sin²(φ/2)), whatever R1 is. At φ = π/3 that factor is 1 and a click carries
+no information. Detuning R2 recovers less than a factor of two.
 
 ![Left: D0 click rates with and without the object. Right: confidence after a click for three priors](results/figures/ev_phase_error.png)
+
+### With real equipment, the best setting in theory is worthless
+
+Lossy optics and detectors that miss photons lower the 50% limit. Dark counts do
+something worse: they erase the meaning of a click exactly where the efficiency is
+highest.
+
+![Left: efficiency limits for three detection efficiencies. Right: evidence per click falling toward 1 as R1 approaches 1](results/figures/noise_reflectivity.png)
+
+Efficiency alone hides this. Across the whole range below it stays near 25%, while
+the evidence from one click falls by a factor of 100.
+
+![Left: a flat efficiency map. Right: evidence falling with lost visibility and dark counts](results/figures/noise_evidence_map.png)
+
+For an illustrative apparatus (1% lost visibility, 5% loss per arm, 70% detector
+efficiency, one dark count per 10,000 windows) and balanced beam splitters, a
+click multiplies the odds by 49.5. An object with a 1% prior is then only 33%
+likely to be there. Unequal loss can be tuned away with R2; lost visibility cannot.
+Derivations are in the [Phase 3 notes](docs/phase-3-realistic-noise-design.md).
 
 ### The empty interferometer
 
@@ -61,7 +81,7 @@ animate single photons, and run up to 1,000,000 at once.
 quantum-mzi-pygame
 ```
 
-**Browser laboratory** (Streamlit):
+**Browser laboratory** (Streamlit), including the imperfect apparatus:
 
 ```bash
 streamlit run app.py
@@ -82,11 +102,20 @@ assess_interaction_free_measurement(phase=0.1).posterior_object_probability
 # 0.990: one D0 click, starting from a 50% prior
 ```
 
+```python
+from quantum_counterfactuality import NoiseModel, assess_noisy_measurement
+
+noise = NoiseModel(dephasing=0.01, detector_efficiency=0.7)
+assess_noisy_measurement(noise=noise).likelihood_ratio
+# 50.0: how much one D0 click multiplies the odds
+```
+
 **Reproduce the figures and tables, and run the tests:**
 
 ```bash
 python3 scripts/run_phase_1_analysis.py
 python3 scripts/run_phase_2_analysis.py
+python3 scripts/run_phase_3_analysis.py
 python3 -m pytest -q
 ```
 
@@ -112,13 +141,16 @@ is the dark port and `D1` the bright port at $`\phi=0`$. The object is a perfect
 absorber between $`P(\phi)`$ and $`B(R_2)`$, which projects a surviving photon onto
 $`|u\rangle`$.
 
+Imperfections act on a four-level density matrix (two arms, lost, absorbed), in the
+order phase, dephasing, object, arm loss, second beam splitter, detectors.
+
 ## Structure
 
 ```text
 src/quantum_counterfactuality/
-├── core/            States, operators, the absorption measurement, validation
-├── experiments/     Deterministic Mach–Zehnder and Elitzur–Vaidman physics
-├── analysis/        Efficiency, false alarms, posteriors, parameter scans
+├── core/            States, operators, density matrices, channels, validation
+├── experiments/     Deterministic ideal and imperfect interferometers
+├── analysis/        Efficiency, false alarms, evidence, parameter scans
 ├── simulation/      Seeded sampling and convergence statistics
 └── visualization/   Matplotlib and Pygame, drawing precomputed results only
 ```
@@ -128,18 +160,19 @@ probabilities themselves, and tests enforce that boundary.
 
 Design notes: [Phase 1](docs/phase-1-mach-zehnder-design.md) ·
 [Phase 1.5](docs/phase-1.5-pygame-visualization-design.md) ·
-[Phase 2](docs/phase-2-elitzur-vaidman-design.md)
+[Phase 2](docs/phase-2-elitzur-vaidman-design.md) ·
+[Phase 3](docs/phase-3-realistic-noise-design.md)
 
 ## Roadmap
 
 - [x] Phase 1: ideal single-photon Mach–Zehnder interferometer
 - [x] Phase 1.5: interactive Pygame laboratory
 - [x] Phase 2: ideal Elitzur–Vaidman interaction-free measurement
-- [ ] Phase 3: loss, dephasing, detector efficiency, and dark counts
+- [x] Phase 3: loss, dephasing, detector efficiency, dark counts, and faint objects
 - [ ] Phase 4: quantum Zeno interrogation and its optimal number of cycles
 - [ ] Phase 5: when does the Zeno scheme beat Elitzur–Vaidman under real imperfections?
 
-The model is currently ideal: one photon, no loss, full coherence, and perfect
-detectors.
+Still idealized: exactly one photon per window, noise statistics that do not drift,
+and an object that announces every absorption.
 
 AI tools assist with coding, testing, and documentation.
